@@ -23,7 +23,7 @@ class AppUpdateInfo {
 class UpdateService {
   static const String currentVersion = '0.9.0-beta.3';
   static const String manifestUrl =
-      'https://raw.githubusercontent.com/fluxpeer/fluxpeer/meta/releases.json';
+      'https://raw.githubusercontent.com/fluxpeer/fluxpeer/next/releases.json';
 
   static String get defaultChannel =>
       currentVersion.contains('-') ? 'beta' : 'stable';
