@@ -32,6 +32,7 @@ class FluxpeerVpnService : VpnService() {
     private var record: JSONObject? = null
     private var appliedPlan: AndroidNodeConfig.TunPlan? = null
     private var installed: AndroidNodeConfig.TunPlan? = null
+    private var latestPeers: List<Map<String, Any?>> = emptyList()
     private val tunFdLock = Any()
     private var detachedTunFd = -1
     private var engineOwnsTunFd = false
@@ -116,6 +117,7 @@ class FluxpeerVpnService : VpnService() {
             try {
                 val rec = record ?: return@submit
                 val config = JSONObject(json)
+                latestPeers = parsePeers(config.optJSONArray("peers"))
                 val plan = AndroidNodeConfig.plan(rec, config, Build.VERSION.SDK_INT)
                 networkId?.let { FluxpeerBridge.saveEngineConfig(this, it, rec, config) }
                 if (!plan.sameInterface(installed)) {
@@ -142,8 +144,28 @@ class FluxpeerVpnService : VpnService() {
             updateNotification(message.ifEmpty { "Connected — ${plan.addressV4}" })
             FluxpeerBridge.emit(if (rec.optBoolean("exitNode") && !plan.fullTunnel) "connecting" else "connected",
                 networkId = networkId, overlayV4 = plan.addressV4, connectedAtMs = System.currentTimeMillis(),
-                warning = message, generation = value)
+                peers = latestPeers, warning = message, generation = value)
         }
+    }
+
+    private fun parsePeers(arr: org.json.JSONArray?): List<Map<String, Any?>> {
+        if (arr == null) return emptyList()
+        val out = ArrayList<Map<String, Any?>>(arr.length())
+        for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val pubkey = p.optString("pubkey", p.optString("public_key", ""))
+            val name = p.optString("name", "").ifEmpty { pubkey.take(8).ifEmpty { "peer" } }
+            val endpoint = p.optString("endpoint", "").takeIf { it.isNotEmpty() && it != "null" }
+                ?: p.optJSONArray("endpoints")?.optString(0)?.takeIf { it.isNotEmpty() && it != "null" }
+            val transport = p.optString("transport", "").ifEmpty { if (endpoint != null) "udp-direct" else "relay" }
+            out.add(mapOf(
+                "name" to name,
+                "pubkey" to pubkey,
+                "endpoint" to endpoint,
+                "transport" to transport,
+            ))
+        }
+        return out
     }
 
     private fun install(plan: AndroidNodeConfig.TunPlan, cfg: JSONObject, value: Long) {
