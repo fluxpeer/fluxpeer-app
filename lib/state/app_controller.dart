@@ -9,6 +9,7 @@ import 'package:get_storage/get_storage.dart';
 import '../channel/fluxpeer_channel.dart';
 import '../common/app_theme.dart';
 import '../common/design/tokens.dart';
+import '../common/i18n.dart';
 import '../common/update_service.dart';
 import '../models/models.dart';
 
@@ -223,21 +224,17 @@ class AppController extends GetxController with WidgetsBindingObserver {
   /// Startup locale: an explicit saved choice wins; otherwise follow the device
   /// locale (zh → Simplified Chinese), falling back to English. Fixes the app
   /// defaulting to English on a zh-locale device.
-  Locale get startupLocale {
-    switch (savedLang) {
-      case 'zh_Hans':
-        return const Locale('zh', 'Hans');
-      case 'en':
-        return const Locale('en');
-    }
-    final sys = WidgetsBinding.instance.platformDispatcher.locale;
-    return sys.languageCode == 'zh' ? const Locale('zh', 'Hans') : const Locale('en');
-  }
+  Locale get startupLocale => resolveAppLocale(
+        savedLang,
+        WidgetsBinding.instance.platformDispatcher.locale,
+      );
 
   /// Persist + apply a language choice from the Language picker.
   void setLanguage(String code) {
     _box.write(_kLang, code);
-    Get.updateLocale(code == 'zh_Hans' ? const Locale('zh', 'Hans') : const Locale('en'));
+    Get.updateLocale(
+      resolveAppLocale(code, WidgetsBinding.instance.platformDispatcher.locale),
+    );
   }
 
   void _applyMode(String m) {

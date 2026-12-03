@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../backup/import_page.dart';
 import '../common/design/tokens.dart';
+import '../common/i18n.dart';
 import '../common/update_service.dart';
 import '../state/app_controller.dart';
 import 'permissions_page.dart';
@@ -262,28 +263,33 @@ class MeTab extends StatelessWidget {
   }
 
   void _pickLanguage(BuildContext context) {
+    final c = Get.find<AppController>();
+    final cur = c.startupLocale;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Fx.bgSurface,
+      isScrollControlled: true,
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text('English', style: FxText.body),
-              onTap: () {
-                Get.find<AppController>().setLanguage('en');
-                Navigator.pop(ctx);
-              },
-            ),
-            ListTile(
-              title: Text('简体中文', style: FxText.body),
-              onTap: () {
-                Get.find<AppController>().setLanguage('zh_Hans');
-                Navigator.pop(ctx);
-              },
-            ),
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final lang in supportedLanguages)
+                ListTile(
+                  title: Text(lang.nativeName, style: FxText.body),
+                  trailing: cur.languageCode == lang.locale.languageCode
+                      ? Icon(Icons.check, color: Fx.brandGlow)
+                      : null,
+                  onTap: () {
+                    c.setLanguage(lang.code);
+                    Navigator.pop(ctx);
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
