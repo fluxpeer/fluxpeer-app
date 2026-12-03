@@ -6,6 +6,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import '../backup/import_page.dart';
 import '../common/design/tokens.dart';
+import '../common/update_service.dart';
 import '../state/app_controller.dart';
 import 'permissions_page.dart';
 
@@ -90,13 +91,72 @@ class MeTab extends StatelessWidget {
                   onTap: () => _pickLanguage(context),
                 ),
                 Divider(height: 1, color: Fx.border),
+                Obx(() {
+                  final upd = c.availableUpdate.value;
+                  return ListTile(
+                    leading: Icon(Icons.system_update_outlined,
+                        color: upd != null ? Fx.brandGlow : Fx.fgSecondary),
+                    title: Text('me.checkUpdate'.tr, style: FxText.body),
+                    subtitle: Text(
+                      upd != null
+                          ? 'update.newAvail'.trArgs([upd.tag])
+                          : 'v${UpdateService.currentVersion}',
+                      style: FxText.caption,
+                    ),
+                    trailing: upd != null
+                        ? Icon(Icons.fiber_new, color: Fx.brandGlow)
+                        : Icon(Icons.chevron_right, color: Fx.fgSecondary),
+                    onTap: () => _checkUpdate(context, c),
+                  );
+                }),
+                Divider(height: 1, color: Fx.border),
                 ListTile(
                   leading: Icon(Icons.info_outline, color: Fx.fgSecondary),
                   title: Text('me.about'.tr, style: FxText.body),
-                  subtitle: Text('fluxpeer 1.0.0', style: FxText.caption),
+                  subtitle: Text('fluxpeer ${UpdateService.currentVersion}',
+                      style: FxText.caption),
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _checkUpdate(BuildContext context, AppController c) async {
+    final info = await c.checkForUpdate(silent: false);
+    if (info == null || !context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        backgroundColor: Fx.bgElevated,
+        title: Text('update.title'.tr, style: FxText.heading),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'update.body'.trArgs([UpdateService.currentVersion, info.tag]),
+              style: FxText.body,
+            ),
+            const SizedBox(height: FxSpace.x3),
+            SelectableText(info.downloadUrl, style: FxText.caption),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dctx).pop(),
+            child: Text('update.later'.tr),
+          ),
+          FilledButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: info.downloadUrl));
+              Navigator.of(dctx).pop();
+              Get.snackbar('fluxpeer', 'update.copied'.tr,
+                  colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+            },
+            child: Text('update.copyLink'.tr),
           ),
         ],
       ),

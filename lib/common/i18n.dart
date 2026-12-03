@@ -98,6 +98,14 @@ const _en = {
   'perm.later': 'Later',
   'me.importHint': 'Restore display settings only. You must rejoin each network before connecting.',
   'settings.identity': 'Network identity',
+  'me.checkUpdate': 'Check for updates',
+  'update.title': 'Update available',
+  'update.upToDate': 'Already on the latest version',
+  'update.newAvail': 'New version %s available',
+  'update.body': 'Current: v%s\nLatest: %s',
+  'update.copyLink': 'Copy download link',
+  'update.copied': 'Download link copied',
+  'update.later': 'Later',
 };
 
 const _zh = {
@@ -179,4 +187,12 @@ const _zh = {
   'perm.cardBody': '开启以下权限,锁屏和后台时隧道不掉线(国产手机建议全开)。',
   'perm.cardCta': '去设置',
   'perm.later': '稍后',
+  'me.checkUpdate': '检查更新',
+  'update.title': '发现新版本',
+  'update.upToDate': '当前已是最新版本',
+  'update.newAvail': '发现新版本 %s',
+  'update.body': '当前版本：v%s\n最新版本：%s',
+  'update.copyLink': '复制下载链接',
+  'update.copied': '已复制下载链接',
+  'update.later': '稍后',
 };

@@ -9,6 +9,7 @@ import 'package:get_storage/get_storage.dart';
 import '../channel/fluxpeer_channel.dart';
 import '../common/app_theme.dart';
 import '../common/design/tokens.dart';
+import '../common/update_service.dart';
 import '../models/models.dart';
 
 /// Central app state: joined networks (persisted locally), the active network,
@@ -23,6 +24,7 @@ class AppController extends GetxController with WidgetsBindingObserver {
   final RxnString overlay = RxnString();
   final RxnInt connectedAtMs = RxnInt();
   final RxBool isMock = false.obs;
+  final Rxn<AppUpdateInfo> availableUpdate = Rxn<AppUpdateInfo>();
 
   AppController({GetStorage? storage}) : _box = storage ?? GetStorage();
 
@@ -53,6 +55,17 @@ class AppController extends GetxController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this); // resume → re-sync from the tunnel host
     _load();
     _init();
+    unawaited(checkForUpdate(silent: true));
+  }
+
+  Future<AppUpdateInfo?> checkForUpdate({bool silent = false}) async {
+    final info = await UpdateService.check();
+    availableUpdate.value = info;
+    if (!silent && info == null && Get.overlayContext != null) {
+      Get.snackbar('fluxpeer', 'update.upToDate'.tr,
+          colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+    }
+    return info;
   }
 
   @override
