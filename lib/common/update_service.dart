@@ -21,7 +21,7 @@ class AppUpdateInfo {
 
 /// Checks `meta/releases.json` on GitHub raw (no GitHub API rate limit).
 class UpdateService {
-  static const String currentVersion = '0.9.0-beta.2';
+  static const String currentVersion = '0.9.0-beta.3';
   static const String manifestUrl =
       'https://raw.githubusercontent.com/fluxpeer/fluxpeer/meta/releases.json';
 
