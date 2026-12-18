@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 
 import '../channel/fluxpeer_channel.dart';
 import '../common/design/tokens.dart';
+import '../widgets/rf_kit.dart';
 
 /// Second-level page that gathers every system-permission / keep-alive knob
 /// (VPN authorization, notifications, battery optimization, auto-start) in one
@@ -60,7 +61,6 @@ class _PermissionsPageState extends State<PermissionsPage>
           _status['notifications'],
           () => _act(FluxpeerChannel.requestNotifications)),
     ];
-    // Battery + auto-start are Android-only knobs (the engine handles iOS keepalive).
     if (Platform.isAndroid) {
       rows.add(_row(Icons.battery_saver, 'perm.battery', _status['battery'],
           () => _act(FluxpeerChannel.requestBatteryExemption)));
@@ -81,8 +81,8 @@ class _PermissionsPageState extends State<PermissionsPage>
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(
-                      FxSpace.x4, FxSpace.x3, FxSpace.x4, 0),
-                  child: Text('me.keepalive'.tr, style: FxText.caption),
+                      FxSpace.x4, FxSpace.x3, FxSpace.x4, FxSpace.x1),
+                  child: Text('me.keepalive'.tr, style: FxText.label),
                 ),
                 for (int i = 0; i < rows.length; i++) ...[
                   if (i > 0) Divider(height: 1, color: Fx.border),
@@ -96,31 +96,22 @@ class _PermissionsPageState extends State<PermissionsPage>
     );
   }
 
-  Widget _row(IconData icon, String titleKey, Object? state, VoidCallback onTap) {
-    // state: true = on, false = off, null = can't query (e.g. auto-start) → action only.
+  Widget _row(
+      IconData icon, String titleKey, Object? state, VoidCallback onTap) {
     final Widget trailing;
     if (state == true) {
-      trailing = _chip('perm.on'.tr, Fx.success);
+      trailing = RfStatusChip(label: 'perm.on'.tr, tone: RfChipTone.success);
     } else if (state == false) {
-      trailing = _chip('perm.off'.tr, Fx.danger);
+      trailing = RfStatusChip(label: 'perm.off'.tr, tone: RfChipTone.danger);
     } else {
-      trailing = _chip('perm.goSettings'.tr, Fx.fgSecondary);
+      trailing = RfStatusChip(
+          label: 'perm.goSettings'.tr, tone: RfChipTone.neutral);
     }
     return ListTile(
-      leading: Icon(icon, color: Fx.fgSecondary),
+      leading: RfIconTile(icon: icon),
       title: Text(titleKey.tr, style: FxText.body),
       trailing: trailing,
       onTap: onTap,
     );
   }
-
-  Widget _chip(String text, Color color) => Container(
-        padding: const EdgeInsets.symmetric(
-            horizontal: FxSpace.x3, vertical: FxSpace.x1),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(FxRadius.pill),
-        ),
-        child: Text(text, style: FxText.caption.copyWith(color: color)),
-      );
 }

@@ -39,6 +39,9 @@ Locale resolveAppLocale(String? savedCode, Locale systemLocale) {
   return const Locale('en');
 }
 
+/// True when [locale] uses right-to-left layout direction (Arabic).
+bool isRtlLocale(Locale? locale) => locale?.languageCode == 'ar';
+
 /// GetX translations for fluxpeer (12 languages).
 class AppMessages extends Translations {
   @override

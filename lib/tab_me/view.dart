@@ -9,6 +9,7 @@ import '../common/design/tokens.dart';
 import '../common/i18n.dart';
 import '../common/update_service.dart';
 import '../state/app_controller.dart';
+import '../widgets/rf_kit.dart';
 import 'permissions_page.dart';
 
 /// Me tab — DEVICE/APP-global scope only. Per-network identity (pubkey / overlay
@@ -27,7 +28,7 @@ class MeTab extends StatelessWidget {
         children: [
           Obx(() => Card(
                 child: ListTile(
-                  leading: Icon(Icons.hub_outlined, color: Fx.fgSecondary),
+                  leading: const RfIconTile(icon: Icons.hub_outlined),
                   title: Text('me.networksJoined'.trArgs(['${c.networks.length}']),
                       style: FxText.body),
                   subtitle: Text('me.identityHint'.tr, style: FxText.caption),
@@ -38,15 +39,17 @@ class MeTab extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.ios_share, color: Fx.brandGlow),
+                  leading: const RfIconTile(icon: Icons.ios_share),
                   title: Text('me.export'.tr, style: FxText.body),
                   subtitle: Text('me.backup'.tr, style: FxText.caption),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                   onTap: () => _exportSheet(context, c),
                 ),
                 Divider(height: 1, color: Fx.border),
                 ListTile(
-                  leading: Icon(Icons.download, color: Fx.brandGlow),
+                  leading: const RfIconTile(icon: Icons.download),
                   title: Text('me.import'.tr, style: FxText.body),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                   onTap: () => Get.to(() => const ImportPage()),
                 ),
               ],
@@ -55,10 +58,10 @@ class MeTab extends StatelessWidget {
           const SizedBox(height: FxSpace.x4),
           Card(
             child: ListTile(
-              leading: Icon(Icons.shield_outlined, color: Fx.fgSecondary),
+              leading: const RfIconTile(icon: Icons.shield_outlined),
               title: Text('me.permissions'.tr, style: FxText.body),
               subtitle: Text('perm.cardBody'.tr, style: FxText.caption),
-              trailing: Icon(Icons.chevron_right, color: Fx.fgSecondary),
+              trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
               onTap: () => Get.to(() => const PermissionsPage()),
             ),
           ),
@@ -68,10 +71,11 @@ class MeTab extends StatelessWidget {
             if (net == null) return const SizedBox.shrink();
             return Card(
               child: ListTile(
-                leading: Icon(Icons.swap_horiz, color: Fx.fgSecondary),
+                leading: const RfIconTile(icon: Icons.swap_horiz),
                 title: Text('me.conn'.tr, style: FxText.body),
-                subtitle:
-                    Text('me.conn.${net.transportProtocol}'.tr, style: FxText.caption),
+                subtitle: Text('me.conn.${net.transportProtocol}'.tr,
+                    style: FxText.caption),
+                trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                 onTap: () => _pickConnMode(context),
               ),
             );
@@ -81,22 +85,28 @@ class MeTab extends StatelessWidget {
             child: Column(
               children: [
                 ListTile(
-                  leading: Icon(Icons.brightness_6, color: Fx.fgSecondary),
+                  leading: const RfIconTile(icon: Icons.brightness_6),
                   title: Text('me.theme'.tr, style: FxText.body),
+                  subtitle: Text('me.theme.${c.themeMode}'.tr,
+                      style: FxText.caption),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                   onTap: () => _pickTheme(context),
                 ),
                 Divider(height: 1, color: Fx.border),
                 ListTile(
-                  leading: Icon(Icons.translate, color: Fx.fgSecondary),
+                  leading: const RfIconTile(icon: Icons.translate),
                   title: Text('me.language'.tr, style: FxText.body),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                   onTap: () => _pickLanguage(context),
                 ),
                 Divider(height: 1, color: Fx.border),
                 Obx(() {
                   final upd = c.availableUpdate.value;
                   return ListTile(
-                    leading: Icon(Icons.system_update_outlined,
-                        color: upd != null ? Fx.brandGlow : Fx.fgSecondary),
+                    leading: RfIconTile(
+                      icon: Icons.system_update_outlined,
+                      active: upd != null,
+                    ),
                     title: Text('me.checkUpdate'.tr, style: FxText.body),
                     subtitle: Text(
                       upd != null
@@ -105,16 +115,16 @@ class MeTab extends StatelessWidget {
                       style: FxText.caption,
                     ),
                     trailing: upd != null
-                        ? Icon(Icons.fiber_new, color: Fx.brandGlow)
-                        : Icon(Icons.chevron_right, color: Fx.fgSecondary),
+                        ? RfStatusChip(label: upd.tag, tone: RfChipTone.success)
+                        : Icon(Icons.chevron_right, color: Fx.fgMuted),
                     onTap: () => _checkUpdate(context, c),
                   );
                 }),
                 Divider(height: 1, color: Fx.border),
                 ListTile(
-                  leading: Icon(Icons.info_outline, color: Fx.fgSecondary),
+                  leading: const RfIconTile(icon: Icons.info_outline),
                   title: Text('me.about'.tr, style: FxText.body),
-                  subtitle: Text('fluxpeer ${UpdateService.currentVersion}',
+                  subtitle: LtrCode('fluxpeer ${UpdateService.currentVersion}',
                       style: FxText.caption),
                 ),
               ],
@@ -131,7 +141,7 @@ class MeTab extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
-        backgroundColor: Fx.bgElevated,
+        backgroundColor: Fx.bgOverlay,
         title: Text('update.title'.tr, style: FxText.heading),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -142,7 +152,10 @@ class MeTab extends StatelessWidget {
               style: FxText.body,
             ),
             const SizedBox(height: FxSpace.x3),
-            SelectableText(info.downloadUrl, style: FxText.caption),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SelectableText(info.downloadUrl, style: FxText.monoMuted),
+            ),
           ],
         ),
         actions: [
@@ -155,7 +168,7 @@ class MeTab extends StatelessWidget {
               Clipboard.setData(ClipboardData(text: info.downloadUrl));
               Navigator.of(dctx).pop();
               Get.snackbar('fluxpeer', 'update.copied'.tr,
-                  colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+                  colorText: Fx.fgPrimary, backgroundColor: Fx.bgOverlay);
             },
             child: Text('update.copyLink'.tr),
           ),
@@ -167,18 +180,22 @@ class MeTab extends StatelessWidget {
   void _exportSheet(BuildContext context, AppController c) {
     if (c.networks.isEmpty) {
       Get.snackbar('', 'Nothing to export yet',
-          colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+          colorText: Fx.fgPrimary, backgroundColor: Fx.bgOverlay);
       return;
     }
     showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
-        backgroundColor: Fx.bgElevated,
+        backgroundColor: Fx.bgOverlay,
         title: Text('me.backup'.tr, style: FxText.heading),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Display settings only. Rejoin each network after restoring.'),
+            Text(
+              'Display settings only. Rejoin each network after restoring.',
+              style: FxText.caption,
+            ),
+            const SizedBox(height: FxSpace.x3),
             Container(
               padding: const EdgeInsets.all(FxSpace.x3),
               decoration: BoxDecoration(
@@ -193,9 +210,9 @@ class MeTab extends StatelessWidget {
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: c.exportBackup()));
                 Get.snackbar('', 'Copied',
-                    colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+                    colorText: Fx.fgPrimary, backgroundColor: Fx.bgOverlay);
               },
-              icon: Icon(Icons.copy, size: 16),
+              icon: const Icon(Icons.copy, size: 16),
               label: const Text('Copy'),
             ),
           ],
@@ -208,17 +225,18 @@ class MeTab extends StatelessWidget {
     final c = Get.find<AppController>();
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Fx.bgSurface,
+      backgroundColor: Fx.bgOverlay,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const RfSheetGrabber(),
             for (final m in const ['auto', 'anytls', 'tcp-bond'])
               ListTile(
                 title: Text('me.conn.$m'.tr, style: FxText.body),
                 subtitle: Text('me.conn.$m.desc'.tr, style: FxText.caption),
                 trailing: (c.active?.transportProtocol ?? 'auto') == m
-                    ? Icon(Icons.check, color: Fx.brandGlow)
+                    ? Icon(Icons.check, color: Fx.brand)
                     : null,
                 onTap: () {
                   c.setTransport(m);
@@ -240,22 +258,24 @@ class MeTab extends StatelessWidget {
     final c = Get.find<AppController>();
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Fx.bgSurface,
+      backgroundColor: Fx.bgOverlay,
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            const RfSheetGrabber(),
             for (final m in const ['system', 'dark', 'light'])
               ListTile(
                 title: Text('me.theme.$m'.tr, style: FxText.body),
                 trailing: c.themeMode == m
-                    ? Icon(Icons.check, color: Fx.brandGlow)
+                    ? Icon(Icons.check, color: Fx.brand)
                     : null,
                 onTap: () {
                   c.setThemeMode(m);
                   Navigator.pop(ctx);
                 },
               ),
+            const SizedBox(height: FxSpace.x2),
           ],
         ),
       ),
@@ -264,30 +284,38 @@ class MeTab extends StatelessWidget {
 
   void _pickLanguage(BuildContext context) {
     final c = Get.find<AppController>();
-    final cur = c.startupLocale;
+    final cur = Get.locale ?? c.startupLocale;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Fx.bgSurface,
+      backgroundColor: Fx.bgOverlay,
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(
             maxHeight: MediaQuery.of(ctx).size.height * 0.65,
           ),
-          child: ListView(
-            shrinkWrap: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              for (final lang in supportedLanguages)
-                ListTile(
-                  title: Text(lang.nativeName, style: FxText.body),
-                  trailing: cur.languageCode == lang.locale.languageCode
-                      ? Icon(Icons.check, color: Fx.brandGlow)
-                      : null,
-                  onTap: () {
-                    c.setLanguage(lang.code);
-                    Navigator.pop(ctx);
-                  },
+              const RfSheetGrabber(),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final lang in supportedLanguages)
+                      ListTile(
+                        title: Text(lang.nativeName, style: FxText.body),
+                        trailing: cur.languageCode == lang.locale.languageCode
+                            ? Icon(Icons.check, color: Fx.brand)
+                            : null,
+                        onTap: () {
+                          c.setLanguage(lang.code);
+                          Navigator.pop(ctx);
+                        },
+                      ),
+                  ],
                 ),
+              ),
             ],
           ),
         ),

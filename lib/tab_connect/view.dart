@@ -13,6 +13,7 @@ import '../state/app_controller.dart';
 import '../status/status_page.dart';
 import '../widgets/connect_ring.dart';
 import '../widgets/network_switcher.dart';
+import '../widgets/rf_kit.dart';
 
 String statusLabel(FxConnState s) => switch (s) {
       FxConnState.disconnected => 'connect.tapToConnect'.tr,
@@ -47,7 +48,6 @@ class _ConnectTabState extends State<ConnectTab> {
   @override
   void initState() {
     super.initState();
-    // tick the connected-duration label once a second
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && c.conn.value == FxConnState.connected) setState(() {});
     });
@@ -67,20 +67,28 @@ class _ConnectTabState extends State<ConnectTab> {
       final s = c.conn.value;
       return SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(FxSpace.x6),
+          padding: const EdgeInsets.symmetric(
+              horizontal: FxSpace.x4, vertical: FxSpace.x4),
           child: Column(
             children: [
               InkWell(
-                borderRadius: BorderRadius.circular(FxRadius.pill),
+                borderRadius: BorderRadius.circular(FxRadius.md),
                 onTap: () => showNetworkSwitcher(context),
-                child: Padding(
+                child: Container(
                   padding: const EdgeInsets.symmetric(
-                      horizontal: FxSpace.x4, vertical: FxSpace.x2),
+                      horizontal: FxSpace.x3, vertical: FxSpace.x2),
+                  decoration: BoxDecoration(
+                    color: Fx.bgSurfaceSubtle,
+                    borderRadius: BorderRadius.circular(FxRadius.md),
+                    border: Border.all(
+                        color: Fx.border, width: FxRadius.hairline),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(net.name, style: FxText.title),
-                      Icon(Icons.expand_more, color: Fx.fgSecondary),
+                      Text(net.name, style: FxText.heading),
+                      const SizedBox(width: FxSpace.x1),
+                      Icon(Icons.expand_more, size: 20, color: Fx.fgSecondary),
                     ],
                   ),
                 ),
@@ -97,9 +105,9 @@ class _ConnectTabState extends State<ConnectTab> {
                       if (s == FxConnState.connected) ...[
                         const SizedBox(height: FxSpace.x2),
                         if (c.overlay.value != null)
-                          Text(c.overlay.value!, style: FxText.monoMuted),
+                          LtrCode(c.overlay.value!, style: FxText.monoMuted),
                         const SizedBox(height: 2),
-                        Text(_duration(c.connectedAtMs.value),
+                        LtrCode(_duration(c.connectedAtMs.value),
                             style: FxText.caption),
                       ],
                     ],
@@ -121,30 +129,35 @@ class _ConnectTabState extends State<ConnectTab> {
     final relay =
         c.peers.where((p) => p.transport == FxTransport.relay).length;
     return InkWell(
-      borderRadius: BorderRadius.circular(FxRadius.lg),
+      borderRadius: BorderRadius.circular(FxRadius.md),
       onTap: () => Get.to(() => const StatusPage()),
       child: Container(
         padding: const EdgeInsets.all(FxSpace.x4),
         decoration: BoxDecoration(
           color: Fx.bgSurface,
-          borderRadius: BorderRadius.circular(FxRadius.lg),
-          border: Border.all(color: Fx.border),
+          borderRadius: BorderRadius.circular(FxRadius.md),
+          border: Border.all(color: Fx.border, width: FxRadius.hairline),
         ),
         child: Row(
           children: [
-            Icon(Icons.hub_outlined, color: Fx.brandGlow, size: 20),
+            const RfIconTile(icon: Icons.hub_outlined, active: true),
             const SizedBox(width: FxSpace.x3),
             Text('${c.peers.length} ${'connect.peers'.tr}', style: FxText.body),
-            const SizedBox(width: FxSpace.x3),
+            const SizedBox(width: FxSpace.x2),
             if (direct > 0) ...[
-              Icon(Icons.bolt, size: 15, color: Fx.accent),
-              Text('$direct', style: FxText.caption),
-              const SizedBox(width: FxSpace.x2),
+              RfStatusChip(
+                label: '$direct',
+                icon: Icons.bolt,
+                tone: RfChipTone.success,
+              ),
+              const SizedBox(width: FxSpace.x1),
             ],
-            if (relay > 0) ...[
-              Icon(Icons.swap_horiz, size: 15, color: Fx.warning),
-              Text('$relay', style: FxText.caption),
-            ],
+            if (relay > 0)
+              RfStatusChip(
+                label: '$relay',
+                icon: Icons.swap_horiz,
+                tone: RfChipTone.warning,
+              ),
             const Spacer(),
             Icon(Icons.chevron_right, color: Fx.fgMuted),
           ],
@@ -154,32 +167,20 @@ class _ConnectTabState extends State<ConnectTab> {
   }
 
   Widget _empty(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(FxSpace.x8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.hub_outlined, size: 64, color: Fx.fgMuted),
-            const SizedBox(height: FxSpace.x4),
-            Text('connect.noNetwork'.tr, style: FxText.label),
-            const SizedBox(height: FxSpace.x6),
-            FilledButton.icon(
-              onPressed: () => Get.to(() => const JoinPage()),
-              icon: Icon(Icons.add),
-              label: Text('connect.scanToJoin'.tr),
-            ),
-          ],
-        ),
+    return RfEmptyState(
+      icon: Icons.hub_outlined,
+      title: 'connect.noNetwork'.tr,
+      action: FilledButton.icon(
+        onPressed: () => Get.to(() => const JoinPage()),
+        icon: const Icon(Icons.add),
+        label: Text('connect.scanToJoin'.tr),
       ),
     );
   }
 }
 
-/// First-connect guidance banner: nudges the user to grant the keep-alive
-/// permissions so the tunnel survives screen-off / background. Shows only when a
-/// permission that matters is missing; dismissible for the session. Reloads on
-/// resume (the grant flow leaves the app).
+/// First-connect guidance banner (RF `KitTipBar` style): nudges the user to
+/// grant keep-alive permissions so the tunnel survives screen-off / background.
 class _KeepAliveHint extends StatefulWidget {
   const _KeepAliveHint();
 
@@ -187,7 +188,8 @@ class _KeepAliveHint extends StatefulWidget {
   State<_KeepAliveHint> createState() => _KeepAliveHintState();
 }
 
-class _KeepAliveHintState extends State<_KeepAliveHint> with WidgetsBindingObserver {
+class _KeepAliveHintState extends State<_KeepAliveHint>
+    with WidgetsBindingObserver {
   static bool _dismissed = false;
   bool _needed = false;
 
@@ -211,53 +213,59 @@ class _KeepAliveHintState extends State<_KeepAliveHint> with WidgetsBindingObser
 
   Future<void> _reload() async {
     final s = await FluxpeerChannel.permissionStatus();
-    // On Android the battery-optimization exemption is the one that actually
-    // prevents idle kills; VPN must be authorized everywhere.
-    final missing = s['vpn'] == false || (Platform.isAndroid && s['battery'] == false);
+    final missing =
+        s['vpn'] == false || (Platform.isAndroid && s['battery'] == false);
     if (mounted) setState(() => _needed = missing);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_dismissed || !_needed) return const SizedBox.shrink();
-    return Card(
-      color: Fx.brandGlow.withValues(alpha: 0.10),
-      margin: const EdgeInsets.only(top: FxSpace.x2),
-      child: Padding(
-        padding: const EdgeInsets.all(FxSpace.x4),
-        child: Row(
-          children: [
-            Icon(Icons.shield_moon_outlined, color: Fx.brandGlow),
-            const SizedBox(width: FxSpace.x3),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('perm.cardTitle'.tr, style: FxText.body),
-                  const SizedBox(height: 2),
-                  Text('perm.cardBody'.tr, style: FxText.caption),
-                ],
-              ),
-            ),
-            const SizedBox(width: FxSpace.x2),
-            Column(
+    return Container(
+      margin: const EdgeInsets.only(top: FxSpace.x3),
+      padding: const EdgeInsets.all(FxSpace.x3),
+      decoration: BoxDecoration(
+        color: Fx.bgSurfaceSubtle,
+        borderRadius: BorderRadius.circular(FxRadius.md),
+        border: Border.all(color: Fx.border, width: FxRadius.hairline),
+      ),
+      child: Row(
+        children: [
+          const RfIconTile(icon: Icons.shield_moon_outlined),
+          const SizedBox(width: FxSpace.x3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                TextButton(
-                  onPressed: () async {
-                    if (Platform.isAndroid) await FluxpeerChannel.requestBatteryExemption();
-                    await FluxpeerChannel.requestVpn();
-                    _reload();
-                  },
-                  child: Text('perm.cardCta'.tr),
+                Text(
+                  'perm.cardTitle'.tr,
+                  style: FxText.body.copyWith(fontWeight: FontWeight.w600),
                 ),
-                GestureDetector(
-                  onTap: () => setState(() => _dismissed = true),
-                  child: Text('perm.later'.tr, style: FxText.caption),
-                ),
+                const SizedBox(height: 2),
+                Text('perm.cardBody'.tr, style: FxText.caption),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: FxSpace.x2),
+          Column(
+            children: [
+              TextButton(
+                onPressed: () async {
+                  if (Platform.isAndroid) {
+                    await FluxpeerChannel.requestBatteryExemption();
+                  }
+                  await FluxpeerChannel.requestVpn();
+                  _reload();
+                },
+                child: Text('perm.cardCta'.tr),
+              ),
+              GestureDetector(
+                onTap: () => setState(() => _dismissed = true),
+                child: Text('perm.later'.tr, style: FxText.caption),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

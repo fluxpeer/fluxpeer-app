@@ -6,6 +6,7 @@ import '../common/design/tokens.dart';
 import '../join/join_page.dart';
 import '../settings/settings_page.dart';
 import '../state/app_controller.dart';
+import '../widgets/rf_kit.dart';
 
 class NetworksTab extends StatelessWidget {
   const NetworksTab({super.key});
@@ -18,7 +19,7 @@ class NetworksTab extends StatelessWidget {
         title: Text('net.title'.tr),
         actions: [
           IconButton(
-            icon: Icon(Icons.add),
+            icon: const Icon(Icons.add),
             tooltip: 'net.join'.tr,
             onPressed: () => Get.to(() => const JoinPage()),
           ),
@@ -26,18 +27,14 @@ class NetworksTab extends StatelessWidget {
       ),
       body: Obx(() {
         if (c.networks.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(FxSpace.x8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.qr_code_scanner, size: 56, color: Fx.fgMuted),
-                  const SizedBox(height: FxSpace.x4),
-                  Text('net.empty'.tr,
-                      textAlign: TextAlign.center, style: FxText.label),
-                ],
-              ),
+          return RfEmptyState(
+            icon: Icons.qr_code_scanner,
+            title: 'net.title'.tr,
+            body: 'net.empty'.tr,
+            action: FilledButton.icon(
+              onPressed: () => Get.to(() => const JoinPage()),
+              icon: const Icon(Icons.add),
+              label: Text('net.join'.tr),
             ),
           );
         }
@@ -50,13 +47,22 @@ class NetworksTab extends StatelessWidget {
             final active = n.key == c.activeId.value;
             return Card(
               child: ListTile(
-                leading: Icon(Icons.hub_outlined,
-                    color: active ? Fx.brandGlow : Fx.fgMuted),
+                leading: RfIconTile(
+                  icon: Icons.hub_outlined,
+                  active: active,
+                ),
                 title: Text(n.name, style: FxText.body),
-                subtitle: Text(n.needsRejoin ? 'Rejoin required after restore' : n.overlayV4 ?? n.controlUrl,
-                    style: FxText.monoMuted),
+                subtitle: n.needsRejoin
+                    ? Text(
+                        'Rejoin required after restore',
+                        style: FxText.caption.copyWith(color: Fx.warning),
+                      )
+                    : LtrCode(
+                        n.overlayV4 ?? n.controlUrl,
+                        style: FxText.monoMuted,
+                      ),
                 trailing: PopupMenuButton<String>(
-                  color: Fx.bgElevated,
+                  color: Fx.bgOverlay,
                   tooltip: 'settings.title'.tr,
                   onSelected: (v) async {
                     if (v == 'settings') {
@@ -64,23 +70,29 @@ class NetworksTab extends StatelessWidget {
                     } else if (v == 'rename') {
                       _renameDialog(context, c, n.key, n.name);
                     } else if (v == 'leave') {
-                      try { await c.leave(n.key); }
-                      catch (error) { Get.snackbar('fluxpeer', 'Leave failed: $error'); }
+                      try {
+                        await c.leave(n.key);
+                      } catch (error) {
+                        Get.snackbar('fluxpeer', 'Leave failed: $error');
+                      }
                     }
                   },
                   itemBuilder: (_) => [
                     PopupMenuItem(
-                        value: 'settings',
-                        child: Text('settings.title'.tr,
-                            style: TextStyle(color: Fx.fgPrimary))),
+                      value: 'settings',
+                      child: Text('settings.title'.tr,
+                          style: TextStyle(color: Fx.fgPrimary)),
+                    ),
                     PopupMenuItem(
-                        value: 'rename',
-                        child: Text('net.rename'.tr,
-                            style: TextStyle(color: Fx.fgPrimary))),
+                      value: 'rename',
+                      child: Text('net.rename'.tr,
+                          style: TextStyle(color: Fx.fgPrimary)),
+                    ),
                     PopupMenuItem(
-                        value: 'leave',
-                        child: Text('net.leave'.tr,
-                            style: TextStyle(color: Fx.danger))),
+                      value: 'leave',
+                      child: Text('net.leave'.tr,
+                          style: TextStyle(color: Fx.danger)),
+                    ),
                   ],
                 ),
                 onTap: () => c.switchTo(n.key),
@@ -98,13 +110,12 @@ class NetworksTab extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (dctx) => AlertDialog(
-        backgroundColor: Fx.bgElevated,
+        backgroundColor: Fx.bgOverlay,
         title: Text('net.rename'.tr, style: FxText.heading),
         content: TextField(
           controller: ctrl,
           autofocus: true,
           style: FxText.body,
-          decoration: const InputDecoration(border: OutlineInputBorder()),
         ),
         actions: [
           TextButton(

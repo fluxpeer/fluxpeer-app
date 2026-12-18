@@ -7,8 +7,9 @@ import '../state/app_controller.dart';
 import '../tab_connect/view.dart';
 import '../tab_me/view.dart';
 import '../tab_networks/view.dart';
+import '../widgets/rf_kit.dart';
 
-/// Root shell: optional demo banner + 3-tab bottom nav (Connect / Networks / Me).
+/// Root shell: optional demo banner + RF floating capsule tab bar (Connect / Networks / Me).
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
 
@@ -38,17 +39,22 @@ class _HomeShellState extends State<HomeShell> {
           Expanded(child: IndexedStack(index: _i, children: _pages)),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
+      bottomNavigationBar: RfFloatingTabBar(
         currentIndex: _i,
-        onTap: _select,
+        onSelect: _select,
         items: [
-          BottomNavigationBarItem(
-              icon: Icon(Icons.electrical_services),
-              label: 'tab.connect'.tr),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.hub_outlined), label: 'tab.networks'.tr),
-          BottomNavigationBarItem(
-              icon: Icon(Icons.person_outline), label: 'tab.me'.tr),
+          RfTabItem(
+            icon: Icons.electrical_services,
+            label: 'tab.connect'.tr,
+          ),
+          RfTabItem(
+            icon: Icons.hub_outlined,
+            label: 'tab.networks'.tr,
+          ),
+          RfTabItem(
+            icon: Icons.person_outline,
+            label: 'tab.me'.tr,
+          ),
         ],
       ),
     );
@@ -61,7 +67,7 @@ class _DemoBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Fx.warning.withValues(alpha: 0.14),
+      color: Fx.warningBg,
       child: SafeArea(
         bottom: false,
         child: Padding(
@@ -74,7 +80,7 @@ class _DemoBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Demo mode — no native tunnel; status is simulated',
-                  style: FxText.caption.copyWith(color: Fx.warning),
+                  style: FxText.caption.copyWith(color: Fx.fgPrimary),
                 ),
               ),
             ],

@@ -77,6 +77,15 @@ class AppController extends GetxController with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) refreshStatus();
   }
 
+  @override
+  void didChangePlatformBrightness() {
+    // Follow-system theme reacts immediately to OS dark/light transitions.
+    if (themeMode == 'system') {
+      _applyMode('system');
+      Get.changeTheme(buildFluxpeerTheme());
+    }
+  }
+
   Future<void> _init() async {
     // Cold-start sync first — primes mock detection if the native tunnel host is
     // absent — then subscribe to the live status stream.

@@ -20,13 +20,22 @@ class FluxpeerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = Get.find<AppController>();
     return GetMaterialApp(
       title: 'fluxpeer',
       debugShowCheckedModeBanner: false,
       theme: buildFluxpeerTheme(),
       translations: AppMessages(),
-      locale: Get.find<AppController>().startupLocale,
+      locale: c.startupLocale,
       fallbackLocale: const Locale('en'),
+      builder: (context, child) {
+        final activeLocale = Get.locale ?? c.startupLocale;
+        return Directionality(
+          textDirection:
+              isRtlLocale(activeLocale) ? TextDirection.rtl : TextDirection.ltr,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const HomeShell(),
     );
   }

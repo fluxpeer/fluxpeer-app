@@ -6,6 +6,7 @@ import '../common/design/tokens.dart';
 import '../common/format.dart';
 import '../models/models.dart';
 import '../state/app_controller.dart';
+import '../widgets/rf_kit.dart';
 
 /// Status / monitor: interface card + peers list (wg-show style, mobile-friendly).
 class StatusPage extends StatelessWidget {
@@ -22,7 +23,7 @@ class StatusPage extends StatelessWidget {
         final totalTx = c.peers.fold<int>(0, (a, p) => a + p.txBytes);
         return RefreshIndicator(
           onRefresh: c.refreshStatus,
-          color: Fx.brandGlow,
+          color: Fx.brand,
           backgroundColor: Fx.bgSurface,
           child: ListView(
             padding: const EdgeInsets.all(FxSpace.x4),
@@ -39,9 +40,11 @@ class StatusPage extends StatelessWidget {
                           mono: true),
                       if (net?.pubkey != null)
                         _row('pubkey', shortKey(net!.pubkey!), mono: true),
-                      _row('status.uptime'.tr, _uptime(c.connectedAtMs.value)),
+                      _row('status.uptime'.tr, _uptime(c.connectedAtMs.value),
+                          mono: true),
                       _row('status.transfer'.tr,
-                          '↓${fmtBytes(totalRx)}  ↑${fmtBytes(totalTx)}'),
+                          '↓${fmtBytes(totalRx)}  ↑${fmtBytes(totalTx)}',
+                          mono: true),
                     ],
                   ),
                 ),
@@ -77,9 +80,9 @@ class StatusPage extends StatelessWidget {
           children: [
             Text(k, style: FxText.caption),
             Flexible(
-              child: Text(v,
-                  textAlign: TextAlign.end,
-                  style: mono ? FxText.mono : FxText.body),
+              child: mono
+                  ? LtrCode(v, textAlign: TextAlign.end, style: FxText.mono)
+                  : Text(v, textAlign: TextAlign.end, style: FxText.body),
             ),
           ],
         ),
@@ -96,33 +99,39 @@ class StatusPage extends StatelessWidget {
           children: [
             Row(
               children: [
-                Tooltip(
-                  message: direct
+                Expanded(
+                  child: Text(
+                    p.name,
+                    style: FxText.body.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                RfStatusChip(
+                  label: direct
                       ? 'status.transport.udpDirect'.tr
                       : 'status.transport.relay'.tr,
-                  child: Icon(direct ? Icons.bolt : Icons.swap_horiz,
-                      size: 18, color: direct ? Fx.accent : Fx.warning),
+                  icon: direct ? Icons.bolt : Icons.swap_horiz,
+                  tone: direct ? RfChipTone.success : RfChipTone.warning,
                 ),
                 const SizedBox(width: FxSpace.x2),
-                Expanded(
-                  child: Text(p.name,
-                      style: FxText.body.copyWith(fontWeight: FontWeight.w600)),
+                LtrCode(
+                  p.rttMs != null ? '${p.rttMs}ms' : '—',
+                  style: FxText.caption,
                 ),
-                Text(p.rttMs != null ? '${p.rttMs}ms' : '—',
-                    style: FxText.caption),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: FxSpace.x2),
             Row(
               children: [
-                Text(p.endpoint ?? '—', style: FxText.monoMuted),
+                LtrCode(p.endpoint ?? '—', style: FxText.monoMuted),
                 const Spacer(),
                 Text(agoMs(p.lastHandshakeMs), style: FxText.caption),
               ],
             ),
             const SizedBox(height: 2),
-            Text('↓${fmtBytes(p.rxBytes)}  ↑${fmtBytes(p.txBytes)}',
-                style: FxText.caption),
+            LtrCode(
+              '↓${fmtBytes(p.rxBytes)}  ↑${fmtBytes(p.txBytes)}',
+              style: FxText.caption,
+            ),
           ],
         ),
       ),

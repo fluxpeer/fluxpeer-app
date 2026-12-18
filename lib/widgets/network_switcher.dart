@@ -5,56 +5,52 @@ import 'package:get/get.dart';
 import '../common/design/tokens.dart';
 import '../join/join_page.dart';
 import '../state/app_controller.dart';
+import 'rf_kit.dart';
 
-/// Bottom-sheet network switcher.
+/// RF Mobile bottom-sheet network switcher (`KitSheet`: 12dp top radius, grabber).
 Future<void> showNetworkSwitcher(BuildContext context) {
   final c = Get.find<AppController>();
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: Fx.bgSurface,
+    backgroundColor: Fx.bgOverlay,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(FxRadius.xl2)),
+      borderRadius: BorderRadius.vertical(top: Radius.circular(FxRadius.lg)),
     ),
     builder: (sheetCtx) => SafeArea(
       child: Obx(
         () => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: FxSpace.x3),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Fx.border,
-                borderRadius: BorderRadius.circular(FxRadius.pill),
-              ),
-            ),
+            const RfSheetGrabber(),
             ...c.networks.map(
-              (n) => ListTile(
-                leading: Icon(
-                  Icons.hub_outlined,
-                  color: n.key == c.activeId.value ? Fx.brandGlow : Fx.fgMuted,
-                ),
-                title: Text(n.name,
-                    style: TextStyle(color: Fx.fgPrimary)),
-                subtitle: n.overlayV4 != null
-                    ? Text(n.overlayV4!,
-                        style: TextStyle(color: Fx.fgMuted, fontSize: 12))
-                    : null,
-                trailing: n.key == c.activeId.value
-                    ? Icon(Icons.check, color: Fx.brandGlow)
-                    : null,
-                onTap: () {
-                  c.switchTo(n.key);
-                  Navigator.pop(sheetCtx);
-                },
-              ),
+              (n) {
+                final isSelected = n.key == c.activeId.value;
+                return ListTile(
+                  leading: RfIconTile(
+                    icon: Icons.hub_outlined,
+                    active: isSelected,
+                  ),
+                  title: Text(n.name, style: FxText.body),
+                  subtitle: n.overlayV4 != null
+                      ? LtrCode(n.overlayV4!, style: FxText.monoMuted)
+                      : null,
+                  trailing: isSelected
+                      ? Icon(Icons.check, color: Fx.brand)
+                      : null,
+                  onTap: () {
+                    c.switchTo(n.key);
+                    Navigator.pop(sheetCtx);
+                  },
+                );
+              },
             ),
             Divider(height: 1, color: Fx.border),
             ListTile(
-              leading: Icon(Icons.add, color: Fx.brandGlow),
-              title: Text('net.join'.tr,
-                  style: TextStyle(color: Fx.brandGlow)),
+              leading: RfIconTile(icon: Icons.add, color: Fx.brand),
+              title: Text(
+                'net.join'.tr,
+                style: FxText.body.copyWith(fontWeight: FontWeight.w600),
+              ),
               onTap: () {
                 Navigator.pop(sheetCtx);
                 Get.to(() => const JoinPage());

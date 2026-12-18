@@ -4,10 +4,11 @@ import 'package:flutter/material.dart';
 import '../common/design/tokens.dart';
 import '../models/models.dart';
 
-/// The main connect control: a clean circular power button with a status ring.
-/// Tapping toggles the tunnel. Appearance follows [state]:
-/// grey outline when disconnected, amber pulse when connecting, a filled
-/// indigo→cyan disc with a glow when connected, red on error.
+/// The main connect control: a Titanium-styled circular power button with a
+/// status ring. Tapping toggles the tunnel. Appearance follows [state]:
+/// crisp Titanium outline when disconnected, amber pulse when connecting
+/// (honoring reduced motion), high-contrast filled Titanium disc when
+/// connected, red ring on error.
 class ConnectRing extends StatefulWidget {
   const ConnectRing({
     super.key,
@@ -65,6 +66,7 @@ class _ConnectRingState extends State<ConnectRing>
   @override
   Widget build(BuildContext context) {
     final connected = widget.state == FxConnState.connected;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return GestureDetector(
       onTap: widget.onTap,
       child: SizedBox(
@@ -73,7 +75,11 @@ class _ConnectRingState extends State<ConnectRing>
         child: AnimatedBuilder(
           animation: _pulse,
           builder: (_, child) => CustomPaint(
-            painter: _PowerRingPainter(state: widget.state, pulse: _pulse.value),
+            painter: _PowerRingPainter(
+              state: widget.state,
+              pulse: reduceMotion ? 0.0 : _pulse.value,
+              reduceMotion: reduceMotion,
+            ),
             child: child,
           ),
           child: Center(
@@ -100,10 +106,15 @@ Color _accent(FxConnState s) => switch (s) {
     };
 
 class _PowerRingPainter extends CustomPainter {
-  _PowerRingPainter({required this.state, required this.pulse});
+  _PowerRingPainter({
+    required this.state,
+    required this.pulse,
+    required this.reduceMotion,
+  });
 
   final FxConnState state;
   final double pulse;
+  final bool reduceMotion;
 
   bool get _busy =>
       state == FxConnState.connecting ||
@@ -117,61 +128,67 @@ class _PowerRingPainter extends CustomPainter {
     final accent = _accent(state);
     final connected = state == FxConnState.connected;
 
-    // expanding pulse halos while connecting
-    if (_busy) {
+    // Expanding amber pulse halos while connecting (disabled under reduced motion).
+    if (_busy && !reduceMotion) {
       for (final delay in const [0.0, 0.4, 0.8]) {
         final t = (pulse + (1 - delay)) % 1.0;
-        final r = ringR * (1.0 + 0.45 * t);
-        final op = (0.40 * (1 - t)).clamp(0.0, 0.40);
+        final r = ringR * (1.0 + 0.42 * t);
+        final op = (0.36 * (1 - t)).clamp(0.0, 0.36);
         canvas.drawCircle(
           center,
           r,
           Paint()
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 3
+            ..strokeWidth = 2.5
             ..color = accent.withValues(alpha: op),
         );
       }
     }
 
-    // soft glow + filled disc when connected
+    // Connected: crisp Titanium primary disc with subtle success halo.
     if (connected) {
       canvas.drawCircle(
         center,
-        ringR,
+        ringR + 8,
         Paint()
-          ..color = Fx.brand.withValues(alpha: 0.28)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 22),
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = Fx.success.withValues(alpha: 0.45),
       );
       canvas.drawCircle(
         center,
         ringR,
         Paint()
-          ..shader = RadialGradient(
-            colors: [Fx.brandGlow, Fx.brand],
-          ).createShader(Rect.fromCircle(center: center, radius: ringR)),
+          ..color = Fx.brand.withValues(alpha: Fx.isDark ? 0.16 : 0.12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 18),
+      );
+      canvas.drawCircle(
+        center,
+        ringR,
+        Paint()..color = Fx.brand,
       );
     } else {
-      // subtle inner fill so the button reads as tappable
       canvas.drawCircle(
         center,
         ringR,
-        Paint()..color = Fx.bgElevated,
+        Paint()..color = Fx.bgSurface,
+      );
+      canvas.drawCircle(
+        center,
+        ringR,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = state == FxConnState.disconnected ? 2 : 3.5
+          ..color = state == FxConnState.disconnected
+              ? Fx.lineStrong
+              : accent.withValues(alpha: 0.9),
       );
     }
-
-    // status ring
-    canvas.drawCircle(
-      center,
-      ringR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = connected ? 0 : 4
-        ..color = connected ? Colors.transparent : accent.withValues(alpha: 0.9),
-    );
   }
 
   @override
   bool shouldRepaint(_PowerRingPainter old) =>
-      old.state != state || old.pulse != pulse;
+      old.state != state ||
+      old.pulse != pulse ||
+      old.reduceMotion != reduceMotion;
 }
