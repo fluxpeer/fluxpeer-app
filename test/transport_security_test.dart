@@ -86,42 +86,56 @@ void main() {
     expect(legacy.security, isNull);
   });
 
-  testWidgets(
-      'StatusPage renders tcp-direct, unknown, and separate peer/relay security chips',
-      (tester) async {
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  group('StatusPage rendering', () {
     const fluxChannel = MethodChannel('dev.fluxpeer.app/flux');
     const eventChannel = MethodChannel('dev.fluxpeer.app/fluxStatus');
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    late Directory dir;
+    late GetStorage storage;
 
-    final dir = await Directory.systemTemp.createTemp('fluxpeer-status-test-');
-    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
-    messenger.setMockMethodCallHandler(pathChannel, (_) async => dir.path);
-    messenger.setMockMethodCallHandler(fluxChannel, (_) async => {
-          'state': 'connected',
-          'peers': [
-            {'name': 'peer-tcp', 'pubkey': '11', 'transport': 'tcp-direct'},
-            {'name': 'peer-unk', 'pubkey': '22', 'transport': 'mystery-link'},
-            {
-              'name': 'peer-rel',
-              'pubkey': '33',
-              'transport': 'relay-anytls',
-              'security': {
-                'observed_at_unix': nowUnix - 5,
-                'stale_after_seconds': 45,
-                'peer_confidentiality': {'state': 'blocked'},
-                'relay_link': {'state': 'hybrid-active'},
+    setUp(() async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+      dir = await Directory.systemTemp.createTemp('fluxpeer-status-test-');
+      messenger.setMockMethodCallHandler(pathChannel, (_) async => dir.path);
+      messenger.setMockMethodCallHandler(fluxChannel, (_) async => {
+            'state': 'connected',
+            'peers': [
+              {'name': 'peer-tcp', 'pubkey': '11', 'transport': 'tcp-direct'},
+              {'name': 'peer-unk', 'pubkey': '22', 'transport': 'mystery-link'},
+              {
+                'name': 'peer-rel',
+                'pubkey': '33',
+                'transport': 'relay-anytls',
+                'security': {
+                  'observed_at_unix': nowUnix - 5,
+                  'stale_after_seconds': 45,
+                  'peer_confidentiality': {'state': 'blocked'},
+                  'relay_link': {'state': 'hybrid-active'},
+                },
               },
-            },
-          ],
-        });
-    messenger.setMockMethodCallHandler(eventChannel, (_) async => null);
-
-    try {
-      Get.reset();
-      final storage = GetStorage(dir.path.split('/').last, dir.path);
+            ],
+          });
+      messenger.setMockMethodCallHandler(eventChannel, (_) async => null);
+      storage = GetStorage(dir.path.split('/').last, dir.path);
       await storage.initStorage;
+    });
+
+    tearDown(() async {
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      Get.reset();
+      messenger.setMockMethodCallHandler(fluxChannel, null);
+      messenger.setMockMethodCallHandler(eventChannel, null);
+      messenger.setMockMethodCallHandler(pathChannel, null);
+      await dir.delete(recursive: true);
+    });
+
+    testWidgets(
+        'StatusPage renders tcp-direct, unknown, and separate peer/relay security chips',
+        (tester) async {
+      Get.reset();
       final ctrl = AppController(storage: storage);
       Get.put<AppController>(ctrl);
 
@@ -138,12 +152,6 @@ void main() {
       expect(find.text('peer:blocked'), findsOneWidget);
       expect(find.text('relay:hybrid-active'), findsOneWidget);
       expect(find.text('fresh'), findsOneWidget);
-    } finally {
-      Get.reset();
-      messenger.setMockMethodCallHandler(fluxChannel, null);
-      messenger.setMockMethodCallHandler(eventChannel, null);
-      messenger.setMockMethodCallHandler(pathChannel, null);
-      await dir.delete(recursive: true);
-    }
+    });
   });
 }
