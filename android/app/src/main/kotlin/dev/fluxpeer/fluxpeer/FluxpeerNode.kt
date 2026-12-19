@@ -36,6 +36,24 @@ object FluxpeerNode {
     @JvmStatic
     external fun stopNode()
 
+    /** Additive ABI v2: truthful compile-time TLS/security capability envelope. */
+    @JvmStatic
+    external fun capabilities(): String
+
+    /** Additive ABI v2: pull the latest generation-fenced security snapshot envelope. */
+    @JvmStatic
+    external fun securitySnapshot(generation: Long): String
+
+    /** Optional ABI v2 upcall: delivered only when `emit_security_events: true` is set. */
+    @Volatile
+    @JvmStatic
+    var securitySnapshotListener: ((Long, String) -> Unit)? = null
+
+    @JvmStatic
+    fun onSecuritySnapshot(generation: Long, json: String) {
+        securitySnapshotListener?.invoke(generation, json)
+    }
+
     /**
      * The live VpnService, so the engine's `protectSocket` upcall can exclude its
      * egress sockets from the VPN (else our own wg packets loop back into the tun).

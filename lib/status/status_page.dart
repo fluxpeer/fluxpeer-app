@@ -88,8 +88,28 @@ class StatusPage extends StatelessWidget {
         ),
       );
 
+  (String, IconData, RfChipTone) _transportBadge(FxTransport transport) {
+    switch (transport) {
+      case FxTransport.udpDirect:
+        return ('status.transport.udpDirect'.tr, Icons.bolt, RfChipTone.success);
+      case FxTransport.tcpDirect:
+        return ('TCP direct', Icons.cable, RfChipTone.success);
+      case FxTransport.relay:
+        return ('status.transport.relay'.tr, Icons.swap_horiz, RfChipTone.warning);
+      case FxTransport.connecting:
+        return ('connecting', Icons.sync, RfChipTone.neutral);
+      case FxTransport.idle:
+        return ('idle', Icons.pause_circle_outline, RfChipTone.neutral);
+      case FxTransport.unknown:
+        return ('unknown', Icons.help_outline, RfChipTone.neutral);
+    }
+  }
+
   Widget _peerTile(FxPeer p) {
-    final direct = p.transport == FxTransport.udpDirect;
+    final (label, icon, tone) = _transportBadge(p.transport);
+    final sec = p.security;
+    final nowUnix = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final freshness = sec?.freshnessAt(nowUnix);
     return Card(
       margin: const EdgeInsets.only(bottom: FxSpace.x2),
       child: Padding(
@@ -106,11 +126,9 @@ class StatusPage extends StatelessWidget {
                   ),
                 ),
                 RfStatusChip(
-                  label: direct
-                      ? 'status.transport.udpDirect'.tr
-                      : 'status.transport.relay'.tr,
-                  icon: direct ? Icons.bolt : Icons.swap_horiz,
-                  tone: direct ? RfChipTone.success : RfChipTone.warning,
+                  label: label,
+                  icon: icon,
+                  tone: tone,
                 ),
                 const SizedBox(width: FxSpace.x2),
                 LtrCode(
@@ -119,6 +137,39 @@ class StatusPage extends StatelessWidget {
                 ),
               ],
             ),
+            if (sec != null) ...[
+              const SizedBox(height: FxSpace.x2),
+              Wrap(
+                spacing: FxSpace.x1,
+                runSpacing: FxSpace.x1,
+                children: [
+                  RfStatusChip(
+                    label: 'peer:${sec.peerState}',
+                    tone: sec.peerState == 'hybrid-active'
+                        ? RfChipTone.success
+                        : sec.peerState == 'blocked'
+                            ? RfChipTone.danger
+                            : RfChipTone.neutral,
+                  ),
+                  if (sec.relayLinkState != null)
+                    RfStatusChip(
+                      label: 'relay:${sec.relayLinkState}',
+                      tone: sec.relayLinkState == 'hybrid-active'
+                          ? RfChipTone.success
+                          : RfChipTone.neutral,
+                    ),
+                  if (freshness != null)
+                    RfStatusChip(
+                      label: freshness,
+                      tone: freshness == 'fresh'
+                          ? RfChipTone.success
+                          : freshness == 'stale'
+                              ? RfChipTone.warning
+                              : RfChipTone.neutral,
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: FxSpace.x2),
             Row(
               children: [

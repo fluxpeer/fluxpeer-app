@@ -124,8 +124,11 @@ class _ConnectTabState extends State<ConnectTab> {
   }
 
   Widget _peerStrip(BuildContext context) {
-    final direct =
-        c.peers.where((p) => p.transport == FxTransport.udpDirect).length;
+    final direct = c.peers
+        .where((p) =>
+            p.transport == FxTransport.udpDirect ||
+            p.transport == FxTransport.tcpDirect)
+        .length;
     final relay =
         c.peers.where((p) => p.transport == FxTransport.relay).length;
     return InkWell(

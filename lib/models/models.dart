@@ -12,17 +12,42 @@ enum FxConnState {
 }
 
 /// How a peer session is carried.
-enum FxTransport { udpDirect, relay, connecting, idle }
+enum FxTransport { udpDirect, tcpDirect, relay, connecting, idle, unknown }
 
 FxConnState connStateFromName(String? s) => FxConnState.values.firstWhere(
       (e) => e.name == s,
       orElse: () => FxConnState.disconnected,
     );
 
-FxTransport transportFromName(String? s) => FxTransport.values.firstWhere(
-      (e) => e.name == s,
-      orElse: () => FxTransport.idle,
-    );
+FxTransport transportFromName(String? s) {
+  if (s == null) return FxTransport.unknown;
+  final norm = s.trim().toLowerCase();
+  if (norm.isEmpty) return FxTransport.unknown;
+  switch (norm) {
+    case 'udpdirect':
+    case 'udp-direct':
+    case 'udp':
+    case 'direct':
+      return FxTransport.udpDirect;
+    case 'tcpdirect':
+    case 'tcp-direct':
+    case 'tcp':
+      return FxTransport.tcpDirect;
+    case 'connecting':
+      return FxTransport.connecting;
+    case 'idle':
+      return FxTransport.idle;
+    case 'relay':
+    case 'anytls':
+    case 'tcp-bond':
+      return FxTransport.relay;
+    default:
+      if (norm.startsWith('relay-') || norm.startsWith('relay_')) {
+        return FxTransport.relay;
+      }
+      return FxTransport.unknown;
+  }
+}
 
 /// A joined mesh network — persisted locally (mirrors a control "network").
 class FxNetwork {
@@ -136,6 +161,61 @@ class FxNetwork {
       );
 }
 
+/// Optional per-peer security snapshot (ABI v2 / ADR-04).
+/// Keeps peer confidentiality strictly separate from relay link TLS state.
+class FxPeerSecurity {
+  static const int defaultStaleAfterSeconds = 45;
+
+  final String peerState;
+  final String? peerReason;
+  final String? relayLinkState;
+  final String? relayKxGroup;
+  final String? appliedPolicyRevision;
+  final int? observedAtUnix;
+  final int staleAfterSeconds;
+
+  const FxPeerSecurity({
+    this.peerState = 'unknown',
+    this.peerReason,
+    this.relayLinkState,
+    this.relayKxGroup,
+    this.appliedPolicyRevision,
+    this.observedAtUnix,
+    this.staleAfterSeconds = defaultStaleAfterSeconds,
+  });
+
+  factory FxPeerSecurity.fromJson(Map<String, dynamic> j) {
+    final pc = j['peer_confidentiality'] is Map
+        ? Map<String, dynamic>.from(j['peer_confidentiality'] as Map)
+        : null;
+    final rl = j['relay_link'] is Map
+        ? Map<String, dynamic>.from(j['relay_link'] as Map)
+        : null;
+    final stale = (j['stale_after_seconds'] as num?)?.toInt() ??
+        defaultStaleAfterSeconds;
+    return FxPeerSecurity(
+      peerState: (pc?['state'] as String?)?.trim().isNotEmpty == true
+          ? (pc!['state'] as String)
+          : 'unknown',
+      peerReason: pc?['reason'] as String?,
+      relayLinkState: rl?['state'] as String?,
+      relayKxGroup: rl?['kx_group'] as String?,
+      appliedPolicyRevision: j['applied_policy_revision']?.toString(),
+      observedAtUnix: (j['observed_at_unix'] as num?)?.toInt(),
+      staleAfterSeconds: stale > 0 ? stale : defaultStaleAfterSeconds,
+    );
+  }
+
+  /// Classify freshness strictly into `fresh`, `stale`, or `unknown`.
+  String freshnessAt(int nowUnix) {
+    final ts = observedAtUnix;
+    if (ts == null || ts <= 0) return 'unknown';
+    final age = nowUnix - ts;
+    if (age > staleAfterSeconds) return 'stale';
+    return 'fresh';
+  }
+}
+
 /// A peer in the mesh (from FFI status).
 class FxPeer {
   final String name;
@@ -146,27 +226,33 @@ class FxPeer {
   final int rxBytes;
   final int txBytes;
   final int? rttMs;
+  final FxPeerSecurity? security;
 
   const FxPeer({
     required this.name,
     required this.pubkey,
     this.endpoint,
-    this.transport = FxTransport.idle,
+    this.transport = FxTransport.unknown,
     this.lastHandshakeMs,
     this.rxBytes = 0,
     this.txBytes = 0,
     this.rttMs,
+    this.security,
   });
 
   factory FxPeer.fromJson(Map<String, dynamic> j) => FxPeer(
         name: j['name'] as String? ?? 'peer',
-        pubkey: j['pubkey'] as String? ?? '',
+        pubkey: j['pubkey'] as String? ?? (j['public_key'] as String? ?? ''),
         endpoint: j['endpoint'] as String?,
         transport: transportFromName(j['transport'] as String?),
         lastHandshakeMs: (j['lastHandshakeMs'] as num?)?.toInt(),
         rxBytes: (j['rxBytes'] as num?)?.toInt() ?? 0,
         txBytes: (j['txBytes'] as num?)?.toInt() ?? 0,
         rttMs: (j['rttMs'] as num?)?.toInt(),
+        security: j['security'] is Map
+            ? FxPeerSecurity.fromJson(
+                Map<String, dynamic>.from(j['security'] as Map))
+            : null,
       );
 }
 
@@ -178,6 +264,8 @@ class FxStateSnapshot {
   final String? overlayV4;
   final int? connectedAtMs;
   final String? warning;
+  final int? generation;
+  final String? securitySequence;
   final List<FxPeer> peers;
 
   const FxStateSnapshot({
@@ -186,6 +274,8 @@ class FxStateSnapshot {
     this.overlayV4,
     this.connectedAtMs,
     this.warning,
+    this.generation,
+    this.securitySequence,
     this.peers = const [],
   });
 
@@ -195,6 +285,8 @@ class FxStateSnapshot {
         overlayV4: j['overlayV4'] as String?,
         connectedAtMs: (j['connectedAtMs'] as num?)?.toInt(),
         warning: j['warning'] as String?,
+        generation: (j['generation'] as num?)?.toInt(),
+        securitySequence: j['sequence']?.toString(),
         peers: (j['peers'] as List?)
                 ?.map((e) => FxPeer.fromJson(Map<String, dynamic>.from(e as Map)))
                 .toList() ??
