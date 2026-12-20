@@ -25,6 +25,8 @@ enum FluxpeerNative {
     }
     static func generateKeypair() -> String { take(fp_mobile_keypair()) }
     static func enroll(_ request: String) -> String { request.withCString { take(fp_mobile_enroll($0)) } }
+    static func capabilities() -> String { take(fp_mobile_capabilities()) }
+    static func securitySnapshot(_ generation: UInt64) -> String { take(fp_mobile_security_snapshot(generation)) }
     static func start(_ config: String, fd: Int32, generation: UInt64) -> String {
         config.withCString { take(fp_mobile_start($0, fd, generation, { FluxpeerNative.deliver($0, $1, $2) })) }
     }

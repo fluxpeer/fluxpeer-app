@@ -32,11 +32,12 @@ iOS 13 runtime compatibility. Provisioning and on-device testing remain separate
 
 ## Signing and installation
 
-Use the same paid Apple Developer team for Runner and PacketTunnel. Provision
-`group.dev.fluxpeer.fluxpeer` for both targets and the packet-tunnel-provider
+Use the same paid Apple Developer team for Runner (`org.fluxpeer.ios`) and
+PacketTunnel (`org.fluxpeer.ios.PacketTunnel`). Provision
+`group.org.fluxpeer.ios` for both targets and the packet-tunnel-provider
 Network Extension capability. Runner's Personal VPN entitlement is also retained.
 Select matching provisioning profiles in Xcode; no team or signing credentials
-are committed. The extension bundle id is `dev.fluxpeer.fluxpeer.PacketTunnel`.
+are committed.
 
 ## Engine and settings contract
 

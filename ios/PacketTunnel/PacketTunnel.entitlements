@@ -8,7 +8,7 @@
 	</array>
 	<key>com.apple.security.application-groups</key>
 	<array>
-		<string>group.dev.fluxpeer.fluxpeer</string>
+		<string>group.org.fluxpeer.ios</string>
 	</array>
 </dict>
 </plist>

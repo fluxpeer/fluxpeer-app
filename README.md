@@ -25,14 +25,38 @@ Then build the app:
 
 ```bash
 flutter pub get
-flutter run                # debug
-flutter build apk          # Android release
-flutter build ios          # iOS release (set your own signing team)
+flutter run                # debug (Android ID: org.fluxpeer.android.dev)
+flutter build apk          # Android release (ID: org.fluxpeer.android; requires release keystore)
+flutter build ios          # iOS release (ID: org.fluxpeer.ios; set your own signing team)
 ```
 
-> iOS signing: `DEVELOPMENT_TEAM` is intentionally empty in
-> `ios/Runner.xcodeproj/project.pbxproj`. Set your own Apple Developer team before
-> building for a device.
+### Android release signing
+
+Release builds (`flutter build apk --release`, `flutter build appbundle --release`)
+fail closed if release signing credentials are missing and never fall back to the
+debug keystore. Debug builds (`org.fluxpeer.android.dev`) and unit tests do not
+require a release keystore.
+
+Configure local signing by copying `android/key.properties.example` to
+`android/key.properties` (gitignored):
+
+```properties
+storeFile=upload-keystore.jks
+storePassword=<keystore-password>
+keyAlias=<key-alias>
+keyPassword=<key-password>
+```
+
+For CI or environment-based builds, set `FLUXPEER_ANDROID_KEYSTORE_PATH`,
+`FLUXPEER_ANDROID_STORE_PASSWORD`, `FLUXPEER_ANDROID_KEY_ALIAS`, and
+`FLUXPEER_ANDROID_KEY_PASSWORD`.
+
+### iOS signing
+
+`DEVELOPMENT_TEAM` is intentionally empty in `ios/Runner.xcodeproj/project.pbxproj`.
+Set your Apple Developer team and provision `org.fluxpeer.ios`,
+`org.fluxpeer.ios.PacketTunnel`, and App Group `group.org.fluxpeer.ios` before
+building for a device. See [`ios/FLUXPEER_IOS_SETUP.md`](ios/FLUXPEER_IOS_SETUP.md).
 
 ## License
 

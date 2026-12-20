@@ -14,8 +14,8 @@ import UserNotifications
 /// record to the PacketTunnelProvider via `providerConfiguration`, and starts it.
 final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
 
-    static let extensionBundleId = "dev.fluxpeer.fluxpeer.PacketTunnel"
-    static let appGroup = "group.dev.fluxpeer.fluxpeer"
+    static let extensionBundleId = "org.fluxpeer.ios.PacketTunnel"
+    static let appGroup = "group.org.fluxpeer.ios"
 
     private var operationPending = false
     private var manager: NETunnelProviderManager?
@@ -57,6 +57,8 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case "start": start(call.arguments as? [String: Any] ?? [:], result)
         case "stop": manager?.connection.stopVPNTunnel(); result(nil)
         case "getCurrentState": result(snapshot)
+        case "capabilities": result(FluxpeerNative.capabilities())
+        case "securitySnapshot": securitySnapshot(result)
         // Me-tab system settings / permissions. iOS keepalive is handled by the
         // NE framework, so there is no battery/autostart knob — those are null
         // (the UI hides them). VPN = the profile is installed; notifications =
@@ -235,6 +237,26 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     private func requestNotifications(_ result: @escaping FlutterResult) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
             DispatchQueue.main.async { result(granted) }
+        }
+    }
+
+    private func securitySnapshot(_ result: @escaping FlutterResult) {
+        guard let session = manager?.connection as? NETunnelProviderSession,
+              [.connected, .connecting, .reasserting].contains(session.status)
+        else {
+            result(FlutterError(code: "not_connected", message: "Tunnel session is not active", details: nil))
+            return
+        }
+        do {
+            try session.sendProviderMessage(Data("security_snapshot".utf8)) { data in
+                if let data, let payload = String(data: data, encoding: .utf8) {
+                    result(payload)
+                } else {
+                    result(FlutterError(code: "snapshot_unavailable", message: "Empty security snapshot from extension", details: nil))
+                }
+            }
+        } catch {
+            result(FlutterError(code: "snapshot_failed", message: "\(error)", details: nil))
         }
     }
 

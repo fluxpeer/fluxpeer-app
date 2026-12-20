@@ -93,6 +93,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
         }
     }
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
+        let command = String(data: messageData, encoding: .utf8) ?? ""
+        DispatchQueue.main.async {
+            switch command {
+            case "capabilities":
+                completionHandler?(Data(FluxpeerNative.capabilities().utf8))
+            case "security_snapshot":
+                let gen = self.lifecycle.active ? self.lifecycle.generation : 0
+                completionHandler?(Data(FluxpeerNative.securitySnapshot(gen).utf8))
+            default:
+                completionHandler?(nil)
+            }
+        }
+    }
     private func teardown(_ complete: @escaping (Error?) -> Void) {
         stopWaiters.append(complete)
         if stopping { return }

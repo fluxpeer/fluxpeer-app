@@ -1,0 +1,8 @@
+# Copy to android/key.properties (gitignored) for local Android release builds.
+# Relative storeFile paths resolve from the android/ directory.
+# You can also provide FLUXPEER_ANDROID_KEYSTORE_PATH, FLUXPEER_ANDROID_STORE_PASSWORD,
+# FLUXPEER_ANDROID_KEY_ALIAS, and FLUXPEER_ANDROID_KEY_PASSWORD via environment variables.
+storeFile=upload-keystore.jks
+storePassword=CHANGE_ME
+keyAlias=upload
+keyPassword=CHANGE_ME

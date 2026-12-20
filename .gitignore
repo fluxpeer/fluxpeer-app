@@ -5,6 +5,9 @@ build/
 .packages
 android/.gradle/
 android/app/src/main/jniLibs/
+android/key.properties
+*.keystore
+*.jks
 ios/Pods/
 **/Frameworks/
 **/*.so

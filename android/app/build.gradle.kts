@@ -1,8 +1,51 @@
+import java.io.File
+import java.util.Properties
+import org.gradle.api.GradleException
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+val keyPropertiesFile = rootProject.file("key.properties")
+val keyProperties = Properties().apply {
+    if (keyPropertiesFile.isFile) {
+        keyPropertiesFile.inputStream().use { load(it) }
+    }
+}
+
+fun releaseSigningProp(propName: String, envName: String): String? {
+    val fromFile = keyProperties.getProperty(propName)?.trim()?.takeIf { it.isNotEmpty() }
+    if (fromFile != null) return fromFile
+    return System.getenv(envName)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+val releaseStorePath = releaseSigningProp("storeFile", "FLUXPEER_ANDROID_KEYSTORE_PATH")
+val releaseStorePassword = releaseSigningProp("storePassword", "FLUXPEER_ANDROID_STORE_PASSWORD")
+val releaseKeyAlias = releaseSigningProp("keyAlias", "FLUXPEER_ANDROID_KEY_ALIAS")
+val releaseKeyPassword = releaseSigningProp("keyPassword", "FLUXPEER_ANDROID_KEY_PASSWORD")
+
+val releaseKeystoreFile: File? = releaseStorePath?.let { path ->
+    val direct = File(path)
+    val fromRoot = rootProject.file(path)
+    val fromModule = project.file(path)
+    when {
+        direct.isAbsolute -> direct
+        fromRoot.isFile -> fromRoot
+        fromModule.isFile -> fromModule
+        else -> fromRoot
+    }
+}
+
+val hasAllReleaseSigningProps =
+    releaseStorePath != null &&
+        releaseStorePassword != null &&
+        releaseKeyAlias != null &&
+        releaseKeyPassword != null
+
+val hasValidReleaseSigning =
+    hasAllReleaseSigningProps && releaseKeystoreFile != null && releaseKeystoreFile.isFile
 
 android {
     namespace = "dev.fluxpeer.fluxpeer"
@@ -15,25 +58,65 @@ android {
     }
 
     defaultConfig {
-        applicationId = "dev.fluxpeer.fluxpeer"
-        // You can update the following values to match your application needs.
-        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        applicationId = "org.fluxpeer.android"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasValidReleaseSigning) {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
-        release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+        getByName("debug") {
+            applicationIdSuffix = ".dev"
+        }
+        getByName("release") {
+            // Fail closed: release builds never silently fall back to the debug keystore.
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
         }
+    }
+}
+
+gradle.taskGraph.whenReady {
+    val wantsReleasePackage = allTasks.any { task ->
+        task.project == project &&
+            task.name.contains("Release") &&
+            (
+                task.name.startsWith("assemble") ||
+                    task.name.startsWith("bundle") ||
+                    task.name.startsWith("package") ||
+                    task.name.startsWith("sign")
+                )
+    }
+    if (wantsReleasePackage && !hasValidReleaseSigning) {
+        val reason = when {
+            !hasAllReleaseSigningProps ->
+                "missing storeFile, storePassword, keyAlias, or keyPassword in android/key.properties or FLUXPEER_ANDROID_* environment variables"
+            releaseKeystoreFile == null || !releaseKeystoreFile.isFile ->
+                "configured keystore file does not exist: $releaseStorePath"
+            else ->
+                "invalid release signing configuration"
+        }
+        throw GradleException(
+            "Android release signing is required (fail-closed; debug signing fallback is disabled): $reason. " +
+                "Copy android/key.properties.example to android/key.properties or set " +
+                "FLUXPEER_ANDROID_KEYSTORE_PATH, FLUXPEER_ANDROID_STORE_PASSWORD, " +
+                "FLUXPEER_ANDROID_KEY_ALIAS, and FLUXPEER_ANDROID_KEY_PASSWORD.",
+        )
     }
 }
 
