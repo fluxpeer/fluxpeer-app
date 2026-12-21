@@ -61,6 +61,9 @@ enum TunnelPolicy {
         }
         for dns in options.dns ?? [] { _ = try literal(dns) }
         for prefix in options.excludeRoutes ?? [] { _ = try TunnelPrefix(prefix) }
+        if let pqSeed = record["pq_private_seed"] as? String, !pqSeed.isEmpty {
+            result["pq_private_seed"] = pqSeed
+        }
         result["dns"] = options.dns ?? []; result["exclude_routes"] = options.excludeRoutes ?? []
         return result
     }
@@ -116,12 +119,16 @@ struct TunnelStatsStore {
     private(set) var active = false
     private(set) var overlayV4: String?
     private(set) var peers: [[String: Any]] = []
+    private(set) var forceRelay = false
+    private(set) var relayConnected = true
 
     mutating func begin(_ generation: UInt64) {
         self.generation = generation
         self.active = true
         self.overlayV4 = nil
         self.peers = []
+        self.forceRelay = false
+        self.relayConnected = true
     }
 
     mutating func setOverlay(_ overlayV4: String?, generation: UInt64) {
@@ -137,12 +144,19 @@ struct TunnelStatsStore {
               let rawPeers = object["peers"] as? [[String: Any]]
         else { return false }
         self.peers = TunnelStats.normalizePeers(rawPeers)
+        self.forceRelay = (object["forceRelay"] as? Bool) ?? false
+        self.relayConnected = (object["relayConnected"] as? Bool) ?? true
         return true
     }
 
     func encodedResponse() -> Data? {
         guard active else { return nil }
-        var payload: [String: Any] = ["generation": generation, "peers": peers]
+        var payload: [String: Any] = [
+            "generation": generation,
+            "peers": peers,
+            "forceRelay": forceRelay,
+            "relayConnected": relayConnected,
+        ]
         if let overlayV4, !overlayV4.isEmpty { payload["overlayV4"] = overlayV4 }
         return try? JSONSerialization.data(withJSONObject: payload)
     }
@@ -151,6 +165,8 @@ struct TunnelStatsStore {
         active = false
         overlayV4 = nil
         peers = []
+        forceRelay = false
+        relayConnected = true
     }
 }
 
@@ -178,11 +194,13 @@ enum TunnelStats {
         }
     }
 
-    static func decodeAppResponse(_ data: Data) -> (overlayV4: String?, peers: [[String: Any]])? {
+    static func decodeAppResponse(_ data: Data) -> (overlayV4: String?, peers: [[String: Any]], forceRelay: Bool, relayConnected: Bool)? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rawPeers = obj["peers"] as? [[String: Any]]
         else { return nil }
         let overlayV4 = (obj["overlayV4"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        return (overlayV4, normalizePeers(rawPeers))
+        let forceRelay = (obj["forceRelay"] as? Bool) ?? false
+        let relayConnected = (obj["relayConnected"] as? Bool) ?? true
+        return (overlayV4, normalizePeers(rawPeers), forceRelay, relayConnected)
     }
 }

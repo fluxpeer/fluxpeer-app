@@ -45,18 +45,34 @@ class _SettingsPageState extends State<SettingsPage> {
   List<String> _csv(String s) =>
       s.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
 
+  void _toast(String msg) => Get.snackbar(
+        '',
+        msg,
+        titleText: const SizedBox.shrink(),
+        colorText: Fx.fgPrimary,
+        backgroundColor: Fx.bgElevated,
+      );
+
   void _save() {
+    final mtuRaw = _mtu.text.trim();
+    int? parsedMtu;
+    if (mtuRaw.isNotEmpty) {
+      parsedMtu = int.tryParse(mtuRaw);
+      if (parsedMtu == null || parsedMtu < 1280 || parsedMtu > 65535) {
+        _toast('settings.invalidMtu'.tr);
+        return;
+      }
+    }
     final updated = widget.net.copyWith(
-      mtu: int.tryParse(_mtu.text.trim()) ?? widget.net.mtu,
-      mtuExplicit: _mtu.text.trim().isNotEmpty,
+      mtu: parsedMtu ?? 1380,
+      mtuExplicit: parsedMtu != null,
       dns: _csv(_dns.text),
       exitNode: _exit,
       excludeRoutes: _csv(_exclude.text),
     );
     Get.find<AppController>().updateNetwork(updated);
     Navigator.pop(context);
-    Get.snackbar('', 'settings.applyHint'.tr,
-        colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+    _toast('settings.applyHint'.tr);
   }
 
   void _identityQr() {
@@ -82,11 +98,10 @@ class _SettingsPageState extends State<SettingsPage> {
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: pk));
-                Get.snackbar('', 'Copied',
-                    colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+                _toast('common.copied'.tr);
               },
               icon: const Icon(Icons.copy, size: 16),
-              label: const Text('Copy'),
+              label: Text('common.copy'.tr),
             ),
           ],
         ),
@@ -122,7 +137,11 @@ class _SettingsPageState extends State<SettingsPage> {
               tooltip: 'settings.identity'.tr,
               onPressed: _identityQr,
             ),
-          IconButton(icon: const Icon(Icons.check), onPressed: _save),
+          IconButton(
+            icon: const Icon(Icons.check),
+            tooltip: 'common.save'.tr,
+            onPressed: _save,
+          ),
         ],
       ),
       body: ListView(
@@ -137,12 +156,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Text('settings.identity'.tr, style: FxText.label),
                   const SizedBox(height: FxSpace.x2),
-                  _idRow('device', n.deviceId ?? '—'),
+                  _idRow('settings.device'.tr, n.deviceId ?? '—'),
                   _idRow('me.pubkey'.tr,
                       n.pubkey != null ? shortKey(n.pubkey!) : '—',
                       mono: true),
                   _idRow('status.overlay'.tr, n.overlayV4 ?? '—', mono: true),
-                  _idRow('control', n.controlUrl, mono: true),
+                  _idRow('settings.control'.tr, n.controlUrl, mono: true),
                 ],
               ),
             ),
@@ -154,7 +173,7 @@ class _SettingsPageState extends State<SettingsPage> {
             style: FxText.body,
             decoration: InputDecoration(
                 labelText: 'settings.mtu'.tr,
-                hintText: 'Auto',
+                hintText: 'settings.mtuAuto'.tr,
                 border: const OutlineInputBorder()),
           ),
           const SizedBox(height: FxSpace.x4),

@@ -95,9 +95,12 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
 
                 let networkId = (dev["network_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }
                     ?? (dev["id"] as? String ?? "")
-                let record: [String: Any] = [
+                let networkName = (dev["network_name"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+                    ?? (networkId.isEmpty ? "network" : networkId)
+                var record: [String: Any] = [
                     "networkId": networkId,
-                    "name": device,
+                    "name": networkName,
+                    "deviceName": device,
                     "controlUrl": dev["control_server"] as? String ?? "",
                     "overlayV4": dev["address_v4"] as? String ?? "",
                     "deviceId": dev["id"] as? String ?? "",
@@ -108,6 +111,12 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
                     "crypto_protocol": "noise",
                     "mtu": 1380,
                 ]
+                if let pqSeed = dev["pq_private_seed"] as? String, !pqSeed.isEmpty {
+                    record["pq_private_seed"] = pqSeed
+                }
+                if let pqPub = dev["pq_public_key"] as? String, !pqPub.isEmpty {
+                    record["pq_public_key"] = pqPub
+                }
                 try self.saveRecord(networkId, record)
                 DispatchQueue.main.async { result(self.toDart(record)) }
             } catch {
@@ -347,7 +356,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
                     }
                     if let response, let decoded = TunnelStats.decodeAppResponse(response) {
                         var snap = self.snapshot
-                        snap["state"] = "connected"
+                        snap["state"] = (decoded.forceRelay && !decoded.relayConnected) ? "connecting" : "connected"
                         snap["peers"] = decoded.peers
                         if let overlayV4 = decoded.overlayV4 { snap["overlayV4"] = overlayV4 }
                         if let startedAt = self.connectedAtMs { snap["connectedAtMs"] = startedAt }

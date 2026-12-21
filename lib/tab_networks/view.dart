@@ -54,7 +54,7 @@ class NetworksTab extends StatelessWidget {
                 title: Text(n.name, style: FxText.body),
                 subtitle: n.needsRejoin
                     ? Text(
-                        'Rejoin required after restore',
+                        'net.rejoinRequired'.tr,
                         style: FxText.caption.copyWith(color: Fx.warning),
                       )
                     : LtrCode(
@@ -70,11 +70,7 @@ class NetworksTab extends StatelessWidget {
                     } else if (v == 'rename') {
                       _renameDialog(context, c, n.key, n.name);
                     } else if (v == 'leave') {
-                      try {
-                        await c.leave(n.key);
-                      } catch (error) {
-                        Get.snackbar('fluxpeer', 'Leave failed: $error');
-                      }
+                      _confirmLeaveDialog(context, c, n.key, n.name);
                     }
                   },
                   itemBuilder: (_) => [
@@ -101,6 +97,41 @@ class NetworksTab extends StatelessWidget {
           },
         );
       }),
+    );
+  }
+
+  void _confirmLeaveDialog(
+      BuildContext context, AppController c, String id, String name) {
+    showDialog<void>(
+      context: context,
+      builder: (dctx) => AlertDialog(
+        backgroundColor: Fx.bgOverlay,
+        title: Text('net.leaveConfirmTitle'.tr, style: FxText.heading),
+        content: Text('net.leaveConfirmBody'.trArgs([name]), style: FxText.body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dctx),
+            child: Text('common.cancel'.tr),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dctx);
+              try {
+                await c.leave(id);
+              } catch (error) {
+                Get.snackbar(
+                  '',
+                  'net.leaveFailed'.trArgs(['$error']),
+                  titleText: const SizedBox.shrink(),
+                  colorText: Fx.fgPrimary,
+                  backgroundColor: Fx.bgElevated,
+                );
+              }
+            },
+            child: Text('net.leave'.tr, style: TextStyle(color: Fx.danger)),
+          ),
+        ],
+      ),
     );
   }
 

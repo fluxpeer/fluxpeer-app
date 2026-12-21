@@ -93,15 +93,15 @@ class StatusPage extends StatelessWidget {
       case FxTransport.udpDirect:
         return ('status.transport.udpDirect'.tr, Icons.bolt, RfChipTone.success);
       case FxTransport.tcpDirect:
-        return ('TCP direct', Icons.cable, RfChipTone.success);
+        return ('status.transport.tcpDirect'.tr, Icons.cable, RfChipTone.success);
       case FxTransport.relay:
         return ('status.transport.relay'.tr, Icons.swap_horiz, RfChipTone.warning);
       case FxTransport.connecting:
-        return ('connecting', Icons.sync, RfChipTone.neutral);
+        return ('status.transport.connecting'.tr, Icons.sync, RfChipTone.neutral);
       case FxTransport.idle:
-        return ('idle', Icons.pause_circle_outline, RfChipTone.neutral);
+        return ('status.transport.idle'.tr, Icons.pause_circle_outline, RfChipTone.neutral);
       case FxTransport.unknown:
-        return ('unknown', Icons.help_outline, RfChipTone.neutral);
+        return ('status.transport.unknown'.tr, Icons.help_outline, RfChipTone.neutral);
     }
   }
 

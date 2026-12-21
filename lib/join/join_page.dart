@@ -33,11 +33,18 @@ String sanitizeJoinError(Object error) {
       .replaceAll(RegExp(r'\s{2,}'), ' ')
       .trim();
   if (raw.isEmpty || raw == 'null') {
-    return "Couldn't join — check the invite and your connection, then retry";
+    final fallback = 'join.failed'.tr;
+    return fallback == 'join.failed'
+        ? "Couldn't join — check the invite and your connection, then retry"
+        : fallback;
   }
   const maxLen = 160;
   final clipped = raw.length > maxLen ? '${raw.substring(0, maxLen - 1)}…' : raw;
-  return "Couldn't join: $clipped";
+  final template = 'join.failedDetail'.trParams({});
+  if (template == 'join.failedDetail') {
+    return "Couldn't join: $clipped";
+  }
+  return 'join.failedDetail'.trArgs([clipped]);
 }
 
 /// Join a network: scan a QR or paste a token. Parses an `fp://join/<base64>`
@@ -64,15 +71,20 @@ class _JoinPageState extends State<JoinPage> {
     super.dispose();
   }
 
-  void _toast(String msg) => Get.snackbar('', msg,
-      colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+  void _toast(String msg) => Get.snackbar(
+        '',
+        msg,
+        titleText: const SizedBox.shrink(),
+        colorText: Fx.fgPrimary,
+        backgroundColor: Fx.bgElevated,
+      );
 
   Future<void> _join(String token) async {
     if (_busy) return;
     final t = token.trim();
     if (!t.startsWith('fp://join/')) {
       _handled = false;
-      _toast("That doesn't look like a fluxpeer invite (expected fp://join/…)");
+      _toast('join.invalidInvite'.tr);
       return;
     }
     setState(() => _busy = true);
@@ -81,7 +93,7 @@ class _JoinPageState extends State<JoinPage> {
           await Get.find<AppController>().joinToken(t, _device.text.trim());
       if (!mounted) return;
       Navigator.pop(context);
-      _toast('Joined ${net.name}');
+      _toast('join.joined'.trArgs([net.name]));
     } catch (error) {
       _handled = false;
       _toast(sanitizeJoinError(error));
@@ -159,7 +171,13 @@ class _JoinPageState extends State<JoinPage> {
             textField: true,
             child: TextField(
               controller: _token,
+              minLines: 1,
               maxLines: 3,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              keyboardType: TextInputType.visiblePassword,
+              textCapitalization: TextCapitalization.none,
               style: FxText.mono,
               decoration: InputDecoration(
                 labelText: 'join.pasteHint'.tr,

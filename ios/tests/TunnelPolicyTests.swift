@@ -2,10 +2,11 @@
 import Foundation
 @main struct TunnelPolicyTests {
     static func main() throws {
-        let saved: [String: Any] = ["client_prikey":"private", "deviceId":"d1", "controlUrl":"https://control.invalid", "auth_token":"device-token", "node_addr":"stale.invalid"]
+        let saved: [String: Any] = ["client_prikey":"private", "deviceId":"d1", "controlUrl":"https://control.invalid", "auth_token":"device-token", "node_addr":"stale.invalid", "pq_private_seed":String(repeating:"cc", count:32)]
         let record = try TunnelPolicy.merge(saved, ["exitNode":false, "mtu":1420, "dns":["192.0.2.53"], "excludeRoutes":["192.168.1.0/24","2001:db8::/32"], "user_transport":"anytls"])
         let engine = try TunnelPolicy.engine(record)
         precondition(engine["private_key"] as? String == "private" && engine["use_exit"] as? String == "off")
+        precondition(engine["pq_private_seed"] as? String == String(repeating:"cc", count:32))
         precondition(engine["force_relay"] as? Bool == true && engine["relay_anytls"] as? Bool == true)
         precondition(engine["mtu"] as? Int == 1420 && engine["dns"] as? [String] == ["192.0.2.53"])
         let applied: [String:Any] = ["address_v4":"100.72.0.2", "address_v6":"fd00::2", "overlay_cidrs":["100.72.0.0/24", "fd00::/64", "0.0.0.0/0", "::/0"], "subnets":["10.0.0.0/8"], "selected_exit":String(repeating:"a", count:64), "dns":["192.0.2.54"], "mtu":1380]
@@ -52,9 +53,10 @@ import Foundation
         precondition(decoded1.peers[0]["txBytes"] as? Int64 == 2048)
         precondition(decoded1.peers[0]["rttMs"] as? Int == 7)
 
-        let stats2 = #"{"peers":[{"name":"office-mac","pubkey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000126000,"rxBytes":4096,"txBytes":8192,"rttMs":5}]}"#
+        let stats2 = #"{"forceRelay":true,"relayConnected":false,"peers":[{"name":"office-mac","pubkey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000126000,"rxBytes":4096,"txBytes":8192,"rttMs":5}]}"#
         precondition(statsStore.update(json: stats2, generation: 1))
         let decoded2 = TunnelStats.decodeAppResponse(statsStore.encodedResponse()!)!
+        precondition(decoded2.forceRelay && !decoded2.relayConnected)
         precondition((decoded2.peers[0]["rxBytes"] as? Int64 ?? 0) > (decoded1.peers[0]["rxBytes"] as? Int64 ?? 0))
         precondition((decoded2.peers[0]["txBytes"] as? Int64 ?? 0) > (decoded1.peers[0]["txBytes"] as? Int64 ?? 0))
 

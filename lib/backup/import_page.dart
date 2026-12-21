@@ -24,8 +24,13 @@ class _ImportPageState extends State<ImportPage> {
     super.dispose();
   }
 
-  void _toast(String msg) => Get.snackbar('', msg,
-      colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
+  void _toast(String msg) => Get.snackbar(
+        '',
+        msg,
+        titleText: const SizedBox.shrink(),
+        colorText: Fx.fgPrimary,
+        backgroundColor: Fx.bgElevated,
+      );
 
   void _import() {
     if (_busy) return;
@@ -36,9 +41,9 @@ class _ImportPageState extends State<ImportPage> {
       final n = Get.find<AppController>().importBackup(raw);
       if (!mounted) return;
       Navigator.pop(context);
-      _toast('Imported $n network(s). Rejoin before connecting.');
+      _toast('import.success'.trArgs(['$n']));
     } catch (_) {
-      if (mounted) _toast("That backup couldn't be read");
+      if (mounted) _toast('import.failed'.tr);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -59,9 +64,9 @@ class _ImportPageState extends State<ImportPage> {
               controller: _ctrl,
               maxLines: 8,
               style: FxText.monoMuted,
-              decoration: const InputDecoration(
-                hintText: 'Paste backup JSON',
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                hintText: 'import.hint'.tr,
+                border: const OutlineInputBorder(),
                 alignLabelWithHint: true,
               ),
             ),

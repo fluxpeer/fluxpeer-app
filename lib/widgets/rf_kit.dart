@@ -226,6 +226,7 @@ class RfFloatingTabBar extends StatelessWidget {
                     selected: i == currentIndex,
                     button: true,
                     label: items[i].label,
+                    excludeSemantics: true,
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => onSelect(i),

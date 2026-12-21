@@ -35,6 +35,8 @@ internal object AndroidNodeConfig {
         put("force_relay", mode != "auto")
         put("relay_anytls", mode == "anytls")
         put("relay_bond", mode == "tcp-bond")
+        val pqSeed = record.optString("pq_private_seed")
+        if (pqSeed.isNotBlank()) put("pq_private_seed", pqSeed)
         if (record.optBoolean("mtuExplicit", record.has("mtu") && record.optInt("mtu") != 1380)) put("mtu", record.getInt("mtu"))
     }
 

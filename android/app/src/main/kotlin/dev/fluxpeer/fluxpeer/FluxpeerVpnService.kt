@@ -160,12 +160,19 @@ class FluxpeerVpnService : VpnService() {
             try {
                 val payload = JSONObject(json)
                 latestPeers = parsePeers(payload.optJSONArray("peers"))
+                val forceRelay = payload.optBoolean("forceRelay", false)
+                val relayConnected = payload.optBoolean("relayConnected", true)
                 val plan = appliedPlan ?: return@submit
                 val rec = record ?: return@submit
                 val startedAt = connectedAtMs ?: return@submit
                 val message = plan.warnings.joinToString("; ")
+                val effectiveState = if ((rec.optBoolean("exitNode") && !plan.fullTunnel) || (forceRelay && !relayConnected)) {
+                    "connecting"
+                } else {
+                    "connected"
+                }
                 FluxpeerBridge.emit(
-                    if (rec.optBoolean("exitNode") && !plan.fullTunnel) "connecting" else "connected",
+                    effectiveState,
                     networkId = networkId,
                     overlayV4 = plan.addressV4,
                     connectedAtMs = startedAt,

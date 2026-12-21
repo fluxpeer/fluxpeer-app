@@ -117,8 +117,20 @@ class AppController extends GetxController with WidgetsBindingObserver {
 
   void _nativeError(Object error) {
     conn.value = FxConnState.error;
+    final raw = error.toString();
+    final revoked = RegExp(r'\b(401|403|unauthorized|permission\s*denied|revoked)\b',
+            caseSensitive: false)
+        .hasMatch(raw);
+    final message = revoked ? 'connect.revokedHint'.tr : raw;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (Get.overlayContext != null) Get.snackbar('fluxpeer', error.toString());
+      if (Get.overlayContext != null) {
+        Get.snackbar(
+          'fluxpeer',
+          message,
+          colorText: Fx.fgPrimary,
+          backgroundColor: Fx.bgElevated,
+        );
+      }
     });
   }
 
@@ -143,7 +155,11 @@ class AppController extends GetxController with WidgetsBindingObserver {
     final net = await FluxpeerChannel.join(token, device);
     networks.removeWhere((n) => n.key == net.key);
     networks.add(net);
-    activeId.value = net.key;
+    // Keep activeId aligned with the running tunnel when already connected/busy
+    // so tapping the newly joined network triggers switchTo() cleanly.
+    if (!isOn || activeId.value == null) {
+      activeId.value = net.key;
+    }
     _persist();
     return net;
   }

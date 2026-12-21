@@ -228,6 +228,18 @@ class VpnServiceTest {
             assertNull(snapPeersSecond[0]["rttMs"])
             assertEquals(512L, snapPeersSecond[0]["rxBytes"])
             assertEquals(768L, snapPeersSecond[0]["txBytes"])
+
+            // Forced-relay disconnect must honestly report "connecting" instead of fake-green "connected".
+            val forcedRelayDown = """{"forceRelay":true,"relayConnected":false,"peers":[]}"""
+            service.onStats(second, forcedRelayDown); drain()
+            assertEquals("connecting", FluxpeerBridge.snapshot["state"])
+            val forcedRelayUp = """{"forceRelay":true,"relayConnected":true,"peers":[]}"""
+            service.onStats(second, forcedRelayUp); drain()
+            assertEquals("connected", FluxpeerBridge.snapshot["state"])
+
+            // Engine config forwards pq_private_seed when enrolled with ML-DSA-65.
+            val pqRec = record().put("pq_private_seed", "cc".repeat(32))
+            assertEquals("cc".repeat(32), AndroidNodeConfig.engine(pqRec).optString("pq_private_seed"))
         } finally { controller.destroy(); drain(); peers.forEach { it.close() } }
     }
 }

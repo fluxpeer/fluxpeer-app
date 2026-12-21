@@ -70,6 +70,46 @@ void main() {
     await controller.leave(one.key);
     expect(controller.networks, [two]); expect(controller.activeId.value, two.key);
   });
+  test('joinToken preserves activeId while connected and switches when idle', () async {
+    controller.networks.add(one);
+    controller.activeId.value = one.key;
+    controller.conn.value = FxConnState.connected;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'join') {
+        return {
+          'id': 'net-7',
+          'name': 'second-net',
+          'controlUrl': 'https://b.example',
+          'deviceId': 'dev-7',
+          'overlayV4': '100.72.16.7',
+          'pubkey': 'pub7',
+        };
+      }
+      return null;
+    });
+
+    final joinedWhileConnected = await controller.joinToken('fp://join/dummy', 'phone');
+    expect(controller.networks.any((n) => n.key == joinedWhileConnected.key), isTrue);
+    expect(controller.activeId.value, one.key, reason: 'must not desync activeId from running tunnel');
+
+    // Disconnecting then joining a new network auto-selects it cleanly.
+    controller.conn.value = FxConnState.disconnected;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'join') {
+        return {
+          'id': 'net-8',
+          'name': 'third-net',
+          'controlUrl': 'https://c.example',
+          'deviceId': 'dev-8',
+          'overlayV4': '100.72.16.8',
+          'pubkey': 'pub8',
+        };
+      }
+      return null;
+    });
+    final joinedWhileIdle = await controller.joinToken('fp://join/dummy2', 'phone');
+    expect(controller.activeId.value, joinedWhileIdle.key);
+  });
   test('backups strip connection material and every restored entry requires rejoin', () async {
     controller.networks.add(one);
     final backup = controller.exportBackup();

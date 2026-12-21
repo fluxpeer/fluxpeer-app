@@ -84,9 +84,12 @@ class MainActivity : FlutterActivity() {
                 val dev = FluxpeerBridge.unwrap(FluxpeerNative.enroll(enrollReq.toString())) as JSONObject
 
                 val networkId = dev.optString("network_id").ifEmpty { dev.optString("id") }
+                val networkName = dev.optString("network_name").ifEmpty { networkId.ifEmpty { "network" } }
+                val deviceName = device.ifEmpty { dev.optString("name", "android") }
                 val record = JSONObject()
                     .put("networkId", networkId)
-                    .put("name", device.ifEmpty { dev.optString("name", "network") })
+                    .put("name", networkName)
+                    .put("deviceName", deviceName)
                     .put("controlUrl", dev.optString("control_server"))
                     .put("overlayV4", dev.optString("address_v4"))
                     .put("deviceId", dev.optString("id"))
@@ -98,6 +101,10 @@ class MainActivity : FlutterActivity() {
                     .put("transport_protocol", "udp")
                     .put("crypto_protocol", "noise")
                     .put("mtuExplicit", false)
+                val pqSeed = dev.optString("pq_private_seed")
+                if (pqSeed.isNotEmpty()) record.put("pq_private_seed", pqSeed)
+                val pqPub = dev.optString("pq_public_key")
+                if (pqPub.isNotEmpty()) record.put("pq_public_key", pqPub)
                 // node_* gateway connect params are NOT in /enroll yet (step-6 gap);
                 // they get merged in once the control-server exposes a config fetch.
 
