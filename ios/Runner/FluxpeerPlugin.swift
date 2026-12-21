@@ -20,6 +20,8 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     private var operationPending = false
     private var manager: NETunnelProviderManager?
     private var sink: FlutterEventSink?
+    private var connectedAtMs: Int?
+    private var statsTimer: Timer?
     private var snapshot: [String: Any] = ["state": "disconnected", "peers": []]
 
     private var store: UserDefaults { UserDefaults(suiteName: Self.appGroup) ?? .standard }
@@ -56,7 +58,12 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case "join": join(call.arguments as? [String: Any] ?? [:], result)
         case "start": start(call.arguments as? [String: Any] ?? [:], result)
         case "stop": manager?.connection.stopVPNTunnel(); result(nil)
-        case "getCurrentState": result(snapshot)
+        case "getCurrentState":
+            if manager?.connection.status == .connected {
+                requestLiveStats { snap in result(snap) }
+            } else {
+                result(snapshot)
+            }
         case "capabilities": result(FluxpeerNative.capabilities())
         case "securitySnapshot": securitySnapshot(result)
         // Me-tab system settings / permissions. iOS keepalive is handled by the
@@ -290,21 +297,90 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case .disconnecting: state = "disconnecting"
         default: state = "disconnected"
         }
-        var snap: [String: Any] = ["state": state, "peers": []]
+        let existingPeers = (state == "connected") ? (snapshot["peers"] as? [[String: Any]] ?? []) : []
+        var snap: [String: Any] = ["state": state, "peers": existingPeers]
         if let proto = manager?.protocolConfiguration as? NETunnelProviderProtocol,
            let raw = proto.providerConfiguration?["flux_config"] as? String,
            let record = try? networkArgument(["network": raw]), let key = try? MembershipStore.key(record) { snap["networkId"] = key }
-        if state == "connected" { snap["connectedAtMs"] = Int(Date().timeIntervalSince1970 * 1000) }
+        if state == "connected" {
+            let startedAt = connectedAtMs ?? Int(Date().timeIntervalSince1970 * 1000)
+            connectedAtMs = startedAt
+            snap["connectedAtMs"] = startedAt
+            if let existingOverlay = snapshot["overlayV4"] as? String { snap["overlayV4"] = existingOverlay }
+        } else {
+            connectedAtMs = nil
+        }
         snapshot = snap
-        DispatchQueue.main.async { self.sink?(snap) }
+        DispatchQueue.main.async {
+            self.sink?(snap)
+            self.updateStatsPolling()
+            if state == "connected" {
+                self.requestLiveStats(completion: nil)
+            }
+        }
+    }
+
+    private func updateStatsPolling() {
+        statsTimer?.invalidate()
+        statsTimer = nil
+        guard sink != nil, manager?.connection.status == .connected else { return }
+        statsTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            self?.requestLiveStats(completion: nil)
+        }
+    }
+
+    private func requestLiveStats(completion: (([String: Any]) -> Void)?) {
+        guard let session = manager?.connection as? NETunnelProviderSession,
+              session.status == .connected,
+              let request = "stats".data(using: .utf8)
+        else {
+            completion?(snapshot)
+            return
+        }
+        do {
+            try session.sendProviderMessage(request) { [weak self] response in
+                DispatchQueue.main.async {
+                    guard let self else { completion?(["state": "disconnected", "peers": []]); return }
+                    guard self.manager?.connection.status == .connected else {
+                        completion?(self.snapshot)
+                        return
+                    }
+                    if let response, let decoded = TunnelStats.decodeAppResponse(response) {
+                        var snap = self.snapshot
+                        snap["state"] = "connected"
+                        snap["peers"] = decoded.peers
+                        if let overlayV4 = decoded.overlayV4 { snap["overlayV4"] = overlayV4 }
+                        if let startedAt = self.connectedAtMs { snap["connectedAtMs"] = startedAt }
+                        self.snapshot = snap
+                        self.sink?(snap)
+                        completion?(snap)
+                    } else {
+                        completion?(self.snapshot)
+                    }
+                }
+            }
+        } catch {
+            completion?(snapshot)
+        }
     }
 
     // MARK: - FlutterStreamHandler
 
     func onListen(withArguments _: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-        sink = events; events(snapshot); return nil
+        sink = events
+        events(snapshot)
+        updateStatsPolling()
+        if manager?.connection.status == .connected {
+            requestLiveStats(completion: nil)
+        }
+        return nil
     }
-    func onCancel(withArguments _: Any?) -> FlutterError? { sink = nil; return nil }
+    func onCancel(withArguments _: Any?) -> FlutterError? {
+        sink = nil
+        statsTimer?.invalidate()
+        statsTimer = nil
+        return nil
+    }
 
     // MARK: - persistence + helpers
 

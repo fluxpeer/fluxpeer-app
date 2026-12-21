@@ -32,6 +32,7 @@ class FluxpeerVpnService : VpnService() {
     private var record: JSONObject? = null
     private var appliedPlan: AndroidNodeConfig.TunPlan? = null
     private var installed: AndroidNodeConfig.TunPlan? = null
+    private var connectedAtMs: Long? = null
     private var latestPeers: List<Map<String, Any?>> = emptyList()
     private val tunFdLock = Any()
     private var detachedTunFd = -1
@@ -117,7 +118,9 @@ class FluxpeerVpnService : VpnService() {
             try {
                 val rec = record ?: return@submit
                 val config = JSONObject(json)
-                latestPeers = parsePeers(config.optJSONArray("peers"))
+                if (config.has("peers")) {
+                    latestPeers = parsePeers(config.optJSONArray("peers"))
+                }
                 val plan = AndroidNodeConfig.plan(rec, config, Build.VERSION.SDK_INT)
                 networkId?.let { FluxpeerBridge.saveEngineConfig(this, it, rec, config) }
                 if (!plan.sameInterface(installed)) {
@@ -141,36 +144,101 @@ class FluxpeerVpnService : VpnService() {
             val plan = appliedPlan ?: return@submit
             val rec = record ?: return@submit
             val message = plan.warnings.joinToString("; ")
+            val startedAt = connectedAtMs ?: System.currentTimeMillis().also { connectedAtMs = it }
             updateNotification(message.ifEmpty { "Connected — ${plan.addressV4}" })
             FluxpeerBridge.emit(if (rec.optBoolean("exitNode") && !plan.fullTunnel) "connecting" else "connected",
-                networkId = networkId, overlayV4 = plan.addressV4, connectedAtMs = System.currentTimeMillis(),
+                networkId = networkId, overlayV4 = plan.addressV4, connectedAtMs = startedAt,
                 peers = latestPeers, warning = message, generation = value)
         }
     }
 
-    private fun parsePeers(arr: org.json.JSONArray?): List<Map<String, Any?>> {
+    /** Live peer list and byte counters from the running engine, fenced by generation. */
+    fun onStats(serial: Long, json: String) {
+        val value = token
+        lifecycle.submit(value) {
+            if (!lifecycle.accepts(serial)) return@submit
+            try {
+                val payload = JSONObject(json)
+                latestPeers = parsePeers(payload.optJSONArray("peers"))
+                val plan = appliedPlan ?: return@submit
+                val rec = record ?: return@submit
+                val startedAt = connectedAtMs ?: return@submit
+                val message = plan.warnings.joinToString("; ")
+                FluxpeerBridge.emit(
+                    if (rec.optBoolean("exitNode") && !plan.fullTunnel) "connecting" else "connected",
+                    networkId = networkId,
+                    overlayV4 = plan.addressV4,
+                    connectedAtMs = startedAt,
+                    peers = latestPeers,
+                    warning = message,
+                    generation = value,
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("fluxpeer-node", "Ignoring malformed engine stats payload", e)
+            }
+        }
+    }
+
+    internal fun parsePeers(arr: org.json.JSONArray?): List<Map<String, Any?>> {
         if (arr == null) return emptyList()
         val out = ArrayList<Map<String, Any?>>(arr.length())
         for (i in 0 until arr.length()) {
             val p = arr.optJSONObject(i) ?: continue
             val pubkey = p.optString("pubkey", p.optString("public_key", ""))
             val name = p.optString("name", "").ifEmpty { pubkey.take(8).ifEmpty { "peer" } }
-            val endpoint = p.optString("endpoint", "").takeIf { it.isNotEmpty() && it != "null" }
-                ?: p.optJSONArray("endpoints")?.optString(0)?.takeIf { it.isNotEmpty() && it != "null" }
+            val endpoint = if (!p.isNull("endpoint")) {
+                p.optString("endpoint", "").takeIf { it.isNotEmpty() && it != "null" }
+            } else {
+                p.optJSONArray("endpoints")?.optString(0)?.takeIf { it.isNotEmpty() && it != "null" }
+            }
             val transport = p.optString("transport", "").ifEmpty { if (endpoint != null) "udp-direct" else "relay" }
-            out.add(mapOf(
+            val lastHandshakeMs = if (!p.isNull("lastHandshakeMs")) p.optLong("lastHandshakeMs") else null
+            val rxBytes = if (!p.isNull("rxBytes")) p.optLong("rxBytes", 0L) else 0L
+            val txBytes = if (!p.isNull("txBytes")) p.optLong("txBytes", 0L) else 0L
+            val rttMs = if (!p.isNull("rttMs")) p.optInt("rttMs") else null
+            val entry = mutableMapOf<String, Any?>(
                 "name" to name,
                 "pubkey" to pubkey,
                 "endpoint" to endpoint,
                 "transport" to transport,
-            ))
+                "lastHandshakeMs" to lastHandshakeMs,
+                "rxBytes" to rxBytes,
+                "txBytes" to txBytes,
+                "rttMs" to rttMs,
+            )
+            p.optJSONObject("security")?.let { entry["security"] = jsonObjectToMap(it) }
+            out.add(entry)
         }
         return out
+    }
+
+    private fun jsonObjectToMap(obj: JSONObject): Map<String, Any?> {
+        val map = LinkedHashMap<String, Any?>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            map[k] = when (val v = obj.opt(k)) {
+                null, JSONObject.NULL -> null
+                is JSONObject -> jsonObjectToMap(v)
+                is org.json.JSONArray -> (0 until v.length()).map { idx ->
+                    val elem = v.opt(idx)
+                    when (elem) {
+                        null, JSONObject.NULL -> null
+                        is JSONObject -> jsonObjectToMap(elem)
+                        else -> elem
+                    }
+                }
+                else -> v
+            }
+        }
+        return map
     }
 
     private fun install(plan: AndroidNodeConfig.TunPlan, cfg: JSONObject, value: Long) {
         lifecycle.replacing() // fence callbacks BEFORE establish can close the old TUN
         appliedPlan = null
+        connectedAtMs = null
+        latestPeers = emptyList()
         FluxpeerBridge.emit("connecting", networkId = networkId, generation = value)
         engineOwner?.cleanup()
         if (!lifecycle.current(value)) return
@@ -254,6 +322,8 @@ class FluxpeerVpnService : VpnService() {
         releaseWakeLock()
         installed = null
         appliedPlan = null
+        connectedAtMs = null
+        latestPeers = emptyList()
     }
 
     override fun onDestroy() {

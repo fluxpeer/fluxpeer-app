@@ -36,6 +36,14 @@ import Foundation
         defaults.set("broken", forKey: "network.net-2")
         do { try store.save(one); fatalError("Corrupt legacy data must fail") } catch { }
         assert(defaults.string(forKey: "network.net-2") == "broken")
-        print("MembershipStore: identity, normalization, migration, scoped deletion, reconnect cleanup and corrupt-data checks passed")
+
+        // Negative control: read-back verification fails when UserDefaults drops writes.
+        final class FailingDefaults: UserDefaults {
+            override func set(_ value: Any?, forKey defaultName: String) {}
+            override func string(forKey defaultName: String) -> String? { nil }
+        }
+        let failingStore = MembershipStore(defaults: FailingDefaults())
+        do { try failingStore.save(one); fatalError("Dropped write must fail read-back verification") } catch { }
+        print("MembershipStore: identity, normalization, migration, scoped deletion, read-back verification and corrupt-data checks passed")
     }
 }

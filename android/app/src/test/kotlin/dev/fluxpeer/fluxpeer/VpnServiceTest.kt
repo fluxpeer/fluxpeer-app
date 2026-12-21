@@ -169,4 +169,65 @@ class VpnServiceTest {
             assertNull(FluxpeerBridge.loadEngineConfig(service, key, record()))
         } finally { engine.failStop = false; controller.destroy(); drain(); peers.forEach { it.close() } }
     }
+
+    @Test fun liveStatsIncrementAndRejectStaleGenerations() {
+        val controller = Robolectric.buildService(FluxpeerVpnService::class.java).create()
+        val service = controller.get(); val engine = Engine(); val peers = mutableListOf<ParcelFileDescriptor>()
+        try {
+            setup(service, engine, peers)
+            val first = engine.generations.single()
+            service.onRoutes(first, routes().toString())
+            service.onReady(first); drain()
+            val initialConnectedAt = FluxpeerBridge.snapshot["connectedAtMs"] as Long
+            assertTrue(initialConnectedAt > 0L)
+
+            val stats1 = """{"peers":[{"name":"office-mac","pubkey":"${"a".repeat(64)}","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000123000,"rxBytes":1024,"txBytes":2048,"rttMs":7}]}"""
+            service.onStats(first, stats1); drain()
+            @Suppress("UNCHECKED_CAST")
+            val snapPeers1 = FluxpeerBridge.snapshot["peers"] as List<Map<String, Any?>>
+            assertEquals(1, snapPeers1.size)
+            assertEquals("office-mac", snapPeers1[0]["name"])
+            assertEquals("203.0.113.10:51820", snapPeers1[0]["endpoint"])
+            assertEquals("udp-direct", snapPeers1[0]["transport"])
+            assertEquals(1700000123000L, snapPeers1[0]["lastHandshakeMs"])
+            assertEquals(1024L, snapPeers1[0]["rxBytes"])
+            assertEquals(2048L, snapPeers1[0]["txBytes"])
+            assertEquals(7, snapPeers1[0]["rttMs"])
+            assertEquals(initialConnectedAt, FluxpeerBridge.snapshot["connectedAtMs"])
+
+            val stats2 = """{"peers":[{"name":"office-mac","pubkey":"${"a".repeat(64)}","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000125000,"rxBytes":8192,"txBytes":16384,"rttMs":5}]}"""
+            service.onStats(first, stats2); drain()
+            @Suppress("UNCHECKED_CAST")
+            val snapPeers2 = FluxpeerBridge.snapshot["peers"] as List<Map<String, Any?>>
+            assertEquals(8192L, snapPeers2[0]["rxBytes"])
+            assertEquals(16384L, snapPeers2[0]["txBytes"])
+            assertEquals(5, snapPeers2[0]["rttMs"])
+            assertEquals(initialConnectedAt, FluxpeerBridge.snapshot["connectedAtMs"])
+
+            // Rebuild engine to a new generation and verify stale stats from `first` are ignored.
+            val changed = routes().put("subnets", org.json.JSONArray(listOf("192.0.2.0/24")))
+            service.onRoutes(first, changed.toString()); drain()
+            val second = engine.generations.last()
+            assertNotEquals(first, second)
+            service.onRoutes(second, changed.toString()); service.onReady(second); drain()
+
+            service.onStats(first, stats1); drain()
+            @Suppress("UNCHECKED_CAST")
+            val afterStale = FluxpeerBridge.snapshot["peers"] as List<Map<String, Any?>>
+            assertTrue("stale generation stats must be dropped", afterStale.isEmpty())
+
+            val statsSecond = """{"peers":[{"name":"linux-box","pubkey":"${"b".repeat(64)}","endpoint":null,"transport":"relay","lastHandshakeMs":null,"rxBytes":512,"txBytes":768,"rttMs":null}]}"""
+            service.onStats(second, statsSecond); drain()
+            @Suppress("UNCHECKED_CAST")
+            val snapPeersSecond = FluxpeerBridge.snapshot["peers"] as List<Map<String, Any?>>
+            assertEquals(1, snapPeersSecond.size)
+            assertEquals("linux-box", snapPeersSecond[0]["name"])
+            assertNull(snapPeersSecond[0]["endpoint"])
+            assertEquals("relay", snapPeersSecond[0]["transport"])
+            assertNull(snapPeersSecond[0]["lastHandshakeMs"])
+            assertNull(snapPeersSecond[0]["rttMs"])
+            assertEquals(512L, snapPeersSecond[0]["rxBytes"])
+            assertEquals(768L, snapPeersSecond[0]["txBytes"])
+        } finally { controller.destroy(); drain(); peers.forEach { it.close() } }
+    }
 }

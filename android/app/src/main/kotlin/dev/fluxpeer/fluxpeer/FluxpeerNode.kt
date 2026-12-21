@@ -77,6 +77,12 @@ object FluxpeerNode {
         (vpn as? FluxpeerVpnService)?.onReady(generation)
     }
 
+    /** Periodic live peer list and traffic stats, fenced by engine generation. */
+    @JvmStatic
+    fun onStats(generation: Long, json: String) {
+        (vpn as? FluxpeerVpnService)?.onStats(generation, json)
+    }
+
     /**
      * Engine → app upcall (JNI): the engine exited on its own (fatal error / lost
      * its last path), NOT via [stopNode]. The service tears down so we don't leave

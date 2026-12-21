@@ -4,6 +4,7 @@ import NetworkExtension
 final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let engineQueue = DispatchQueue(label: "fluxpeer.engine.lifecycle")
     private var lifecycle = TunnelLifecycle()
+    private var statsStore = TunnelStatsStore()
     private var bridge: PacketBridge?
     private var record: [String: Any] = [:]
     private var starting: ((Error?) -> Void)?
@@ -24,7 +25,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                   let data = json.data(using: .utf8), let record = try JSONSerialization.jsonObject(with: data) as? [String: Any]
             else { throw TunnelPolicy.error("Invalid tunnel configuration") }
             let config = String(decoding: try JSONSerialization.data(withJSONObject: TunnelPolicy.engine(record)), as: UTF8.self)
-            self.record = record; let generation = lifecycle.begin(); starting = completion
+            self.record = record; let generation = lifecycle.begin(); statsStore.begin(generation); starting = completion
             let bridge = try PacketBridge(packetFlow); self.bridge = bridge
             bridge.failed = { [weak self] error in self?.fail(error, generation) }
             FluxpeerNative.observe { [weak self] generation, kind, json in
@@ -34,7 +35,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                     guard self.lifecycle.accepts(generation) else { return }
                     if kind == 2 && self.lifecycle.ready(generation) {
                         let complete = self.starting; self.starting = nil; complete?(nil)
-                    } else if kind == 3 { self.fail(TunnelPolicy.error(json), generation) }
+                    } else if kind == 3 {
+                        self.fail(TunnelPolicy.error(json), generation)
+                    } else if kind == 5 {
+                        self.statsStore.update(json: json, generation: generation)
+                    }
                 }
                 return 0
             }
@@ -62,6 +67,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                         else {
                             self.bridge?.blockIPv6 = plan.full
                             self.bridge?.startPackets()
+                            self.statsStore.setOverlay(plan.v4, generation: generation)
                             self.lifecycle.routesApplied(generation); result.succeed()
                         }
                         complete.signal()
@@ -93,7 +99,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             }
         }
     }
-    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)?) {
+    override func handleAppMessage(_ messageData: Data, completionHandler: ((Data?) -> Void)? = nil) {
         let command = String(data: messageData, encoding: .utf8) ?? ""
         DispatchQueue.main.async {
             switch command {
@@ -102,6 +108,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
             case "security_snapshot":
                 let gen = self.lifecycle.active ? self.lifecycle.generation : 0
                 completionHandler?(Data(FluxpeerNative.securitySnapshot(gen).utf8))
+            case "stats":
+                completionHandler?(self.statsStore.encodedResponse())
             default:
                 completionHandler?(nil)
             }
@@ -110,7 +118,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private func teardown(_ complete: @escaping (Error?) -> Void) {
         stopWaiters.append(complete)
         if stopping { return }
-        let generation = lifecycle.stop(); stopping = true; engineStopped = false; stopError = nil
+        let generation = lifecycle.stop(); statsStore.clear(); stopping = true; engineStopped = false; stopError = nil
         bridge?.close(); bridge = nil
         FluxpeerNative.observe(nil)
         // Never join from the callback/main thread: route application waits for NE.

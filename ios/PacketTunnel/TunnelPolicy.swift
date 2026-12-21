@@ -108,3 +108,81 @@ enum PacketFraming {
         return (packet, NSNumber(value: family))
     }
 }
+
+/// Generation-fenced live peer list and traffic counters shared between the
+/// PacketTunnel extension (producer) and Runner plugin (IPC consumer).
+struct TunnelStatsStore {
+    private(set) var generation: UInt64 = 0
+    private(set) var active = false
+    private(set) var overlayV4: String?
+    private(set) var peers: [[String: Any]] = []
+
+    mutating func begin(_ generation: UInt64) {
+        self.generation = generation
+        self.active = true
+        self.overlayV4 = nil
+        self.peers = []
+    }
+
+    mutating func setOverlay(_ overlayV4: String?, generation: UInt64) {
+        guard active && self.generation == generation else { return }
+        self.overlayV4 = overlayV4
+    }
+
+    @discardableResult
+    mutating func update(json: String, generation: UInt64) -> Bool {
+        guard active && self.generation == generation,
+              let data = json.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawPeers = object["peers"] as? [[String: Any]]
+        else { return false }
+        self.peers = TunnelStats.normalizePeers(rawPeers)
+        return true
+    }
+
+    func encodedResponse() -> Data? {
+        guard active else { return nil }
+        var payload: [String: Any] = ["generation": generation, "peers": peers]
+        if let overlayV4, !overlayV4.isEmpty { payload["overlayV4"] = overlayV4 }
+        return try? JSONSerialization.data(withJSONObject: payload)
+    }
+
+    mutating func clear() {
+        active = false
+        overlayV4 = nil
+        peers = []
+    }
+}
+
+enum TunnelStats {
+    static func normalizePeers(_ raw: [[String: Any]]) -> [[String: Any]] {
+        raw.compactMap { item in
+            let pubkey = (item["pubkey"] as? String) ?? (item["public_key"] as? String) ?? ""
+            let rawName = (item["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = rawName.isEmpty ? (pubkey.isEmpty ? "peer" : String(pubkey.prefix(8))) : rawName
+            let endpoint = (item["endpoint"] as? String).flatMap { !$0.isEmpty && $0 != "null" ? $0 : nil }
+            let rawTransport = (item["transport"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let transport = rawTransport.isEmpty ? (endpoint != nil ? "udp-direct" : "relay") : rawTransport
+            var peer: [String: Any] = [
+                "name": name,
+                "pubkey": pubkey,
+                "transport": transport,
+                "rxBytes": (item["rxBytes"] as? NSNumber)?.int64Value ?? 0,
+                "txBytes": (item["txBytes"] as? NSNumber)?.int64Value ?? 0,
+            ]
+            if let endpoint { peer["endpoint"] = endpoint }
+            if let hs = (item["lastHandshakeMs"] as? NSNumber)?.int64Value { peer["lastHandshakeMs"] = hs }
+            if let rtt = (item["rttMs"] as? NSNumber)?.intValue { peer["rttMs"] = rtt }
+            if let sec = item["security"] as? [String: Any] { peer["security"] = sec }
+            return peer
+        }
+    }
+
+    static func decodeAppResponse(_ data: Data) -> (overlayV4: String?, peers: [[String: Any]])? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rawPeers = obj["peers"] as? [[String: Any]]
+        else { return nil }
+        let overlayV4 = (obj["overlayV4"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return (overlayV4, normalizePeers(rawPeers))
+    }
+}

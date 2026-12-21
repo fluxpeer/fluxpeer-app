@@ -1,10 +1,44 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../common/design/tokens.dart';
 import '../state/app_controller.dart';
+
+/// Produce a concise, user-facing join failure reason without leaking invite
+/// payloads, bearer tokens, private keys, or internal URL credentials.
+String sanitizeJoinError(Object error) {
+  String raw;
+  if (error is PlatformException) {
+    raw = (error.message ?? error.code).trim();
+  } else {
+    raw = error.toString().trim();
+  }
+  raw = raw
+      .replaceFirst(RegExp(r'^(PlatformException|Exception|StateError|FormatException):\s*'), '')
+      .replaceAll(RegExp(r'fp://join/\S+', caseSensitive: false), '[redacted-invite]')
+      .replaceAll(RegExp(r'Bearer\s+[A-Za-z0-9._~+/=-]+', caseSensitive: false), 'Bearer [redacted]')
+      .replaceAllMapped(
+          RegExp(
+              r'(auth[_-]?token|private[_-]?key|client_prikey|password|secret)["\x27]?\s*[:=]\s*["\x27]?[^\s,}\]]+',
+              caseSensitive: false),
+          (m) => '${m[1]}=[redacted]')
+      .replaceAllMapped(
+          RegExp(r'(https?://)[^/\s@]+@', caseSensitive: false),
+          (m) => '${m[1]}[redacted]@')
+      .replaceAll(RegExp(r'\b[0-9a-fA-F]{32,}\b'), '[redacted-key]')
+      .replaceAll(RegExp(r'[\r\n]+'), ' ')
+      .replaceAll(RegExp(r'\s{2,}'), ' ')
+      .trim();
+  if (raw.isEmpty || raw == 'null') {
+    return "Couldn't join — check the invite and your connection, then retry";
+  }
+  const maxLen = 160;
+  final clipped = raw.length > maxLen ? '${raw.substring(0, maxLen - 1)}…' : raw;
+  return "Couldn't join: $clipped";
+}
 
 /// Join a network: scan a QR or paste a token. Parses an `fp://join/<base64>`
 /// token and hands it to the FFI `join` (enroll + persist) via the controller.
@@ -48,9 +82,9 @@ class _JoinPageState extends State<JoinPage> {
       if (!mounted) return;
       Navigator.pop(context);
       _toast('Joined ${net.name}');
-    } catch (_) {
+    } catch (error) {
       _handled = false;
-      _toast("Couldn't join — check the invite and your connection, then retry");
+      _toast(sanitizeJoinError(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

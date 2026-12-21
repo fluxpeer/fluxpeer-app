@@ -37,6 +37,33 @@ import Foundation
         _ = lifecycle.stop(); let second = lifecycle.begin(); lifecycle.routesApplied(first)
         precondition(!lifecycle.accepts(first) && !lifecycle.ready(second))
         lifecycle.routesApplied(second); precondition(lifecycle.ready(second)); _ = lifecycle.stop(); precondition(!lifecycle.accepts(second))
-        print("TunnelPolicyTests: settings, families, split/default guard and generation lifecycle passed")
+
+        var statsStore = TunnelStatsStore()
+        precondition(statsStore.encodedResponse() == nil)
+        statsStore.begin(1)
+        statsStore.setOverlay("100.72.16.5", generation: 1)
+        let stats1 = #"{"peers":[{"name":"office-mac","pubkey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000123000,"rxBytes":1024,"txBytes":2048,"rttMs":7}]}"#
+        precondition(!statsStore.update(json: stats1, generation: 0))
+        precondition(statsStore.update(json: stats1, generation: 1))
+        let decoded1 = TunnelStats.decodeAppResponse(statsStore.encodedResponse()!)!
+        precondition(decoded1.overlayV4 == "100.72.16.5" && decoded1.peers.count == 1)
+        precondition(decoded1.peers[0]["name"] as? String == "office-mac")
+        precondition(decoded1.peers[0]["rxBytes"] as? Int64 == 1024)
+        precondition(decoded1.peers[0]["txBytes"] as? Int64 == 2048)
+        precondition(decoded1.peers[0]["rttMs"] as? Int == 7)
+
+        let stats2 = #"{"peers":[{"name":"office-mac","pubkey":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","endpoint":"203.0.113.10:51820","transport":"udp-direct","lastHandshakeMs":1700000126000,"rxBytes":4096,"txBytes":8192,"rttMs":5}]}"#
+        precondition(statsStore.update(json: stats2, generation: 1))
+        let decoded2 = TunnelStats.decodeAppResponse(statsStore.encodedResponse()!)!
+        precondition((decoded2.peers[0]["rxBytes"] as? Int64 ?? 0) > (decoded1.peers[0]["rxBytes"] as? Int64 ?? 0))
+        precondition((decoded2.peers[0]["txBytes"] as? Int64 ?? 0) > (decoded1.peers[0]["txBytes"] as? Int64 ?? 0))
+
+        // New generation rejects stale generation stats and clears previous peers.
+        statsStore.begin(2)
+        precondition(!statsStore.update(json: stats2, generation: 1))
+        precondition(TunnelStats.decodeAppResponse(statsStore.encodedResponse()!)!.peers.isEmpty)
+        statsStore.clear()
+        precondition(statsStore.encodedResponse() == nil)
+        print("TunnelPolicyTests: settings, families, split/default guard, generation lifecycle and live stats passed")
     }
 }

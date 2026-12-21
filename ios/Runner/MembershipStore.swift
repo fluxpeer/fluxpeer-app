@@ -38,13 +38,16 @@ struct MembershipStore {
             moves.append((old, key, raw))
         }
         for (old, key, raw) in moves {
-            defaults.set(raw, forKey: "network.\(key)")
+            let newKey = "network.\(key)"
+            defaults.set(raw, forKey: newKey)
+            try verifyStored(raw, forKey: newKey)
             defaults.removeObject(forKey: old)
+            try verifyRemoved(forKey: old)
             if defaults.string(forKey: "__last_active") == String(old.dropFirst("network.".count)) {
                 defaults.set(key, forKey: "__last_active")
+                try verifyStored(key, forKey: "__last_active")
             }
         }
-        if !moves.isEmpty { try sync() }
     }
     func load(_ key: String) throws -> [String: Any]? {
         try migrate()
@@ -57,16 +60,29 @@ struct MembershipStore {
     func save(_ record: [String: Any]) throws {
         try migrate()
         let data = try JSONSerialization.data(withJSONObject: record)
-        defaults.set(String(decoding: data, as: UTF8.self), forKey: "network.\(try Self.key(record))")
-        try sync()
+        let encoded = String(decoding: data, as: UTF8.self)
+        let storageKey = "network.\(try Self.key(record))"
+        defaults.set(encoded, forKey: storageKey)
+        try verifyStored(encoded, forKey: storageKey)
     }
     func remove(_ key: String) throws {
         try migrate()
-        defaults.removeObject(forKey: "network.\(key)")
-        if defaults.string(forKey: "__last_active") == key { defaults.removeObject(forKey: "__last_active") }
-        try sync()
+        let storageKey = "network.\(key)"
+        defaults.removeObject(forKey: storageKey)
+        try verifyRemoved(forKey: storageKey)
+        if defaults.string(forKey: "__last_active") == key {
+            defaults.removeObject(forKey: "__last_active")
+            try verifyRemoved(forKey: "__last_active")
+        }
     }
-    private func sync() throws {
-        if !defaults.synchronize() { throw Self.failure("Membership preferences could not be saved") }
+    private func verifyStored(_ expected: String, forKey key: String) throws {
+        guard defaults.string(forKey: key) == expected else {
+            throw Self.failure("Membership preferences could not be verified after write")
+        }
+    }
+    private func verifyRemoved(forKey key: String) throws {
+        guard defaults.object(forKey: key) == nil else {
+            throw Self.failure("Membership preferences could not be verified after removal")
+        }
     }
 }
