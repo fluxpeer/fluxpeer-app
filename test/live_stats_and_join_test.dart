@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fluxpeer_app/join/join_page.dart';
-import 'package:fluxpeer_app/models/models.dart';
+import 'package:fluxpeer/join/join_page.dart';
+import 'package:fluxpeer/models/models.dart';
 
 void main() {
   group('Live peer stats snapshot parsing', () {
