@@ -8,6 +8,7 @@ import 'package:fluxpeer/common/i18n.dart';
 import 'package:fluxpeer/models/models.dart';
 import 'package:fluxpeer/state/app_controller.dart';
 import 'package:fluxpeer/status/status_page.dart';
+import 'package:fluxpeer/tab_connect/view.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -152,6 +153,53 @@ void main() {
       expect(find.text('peer:blocked'), findsOneWidget);
       expect(find.text('relay:hybrid-active'), findsOneWidget);
       expect(find.text('fresh'), findsOneWidget);
+    });
+
+    testWidgets(
+        'ConnectTab displays failure banner on error/disconnected and hides it when clean or connected',
+        (tester) async {
+      Get.reset();
+      final ctrl = AppController(storage: storage);
+      const net = FxNetwork(
+        id: 'net-1',
+        name: 'qa-net',
+        controlUrl: 'https://ctl.example',
+        deviceId: 'dev-1',
+        pubkey: 'pk-1',
+      );
+      ctrl.networks.add(net);
+      ctrl.activeId.value = net.key;
+      ctrl.conn.value = FxConnState.error;
+      ctrl.lastControlError.value = 'Control server unreachable after 25s';
+      Get.put<AppController>(ctrl);
+
+      await tester.pumpWidget(GetMaterialApp(
+        translations: AppMessages(),
+        locale: const Locale('en'),
+        home: const Scaffold(body: ConnectTab()),
+      ));
+      await tester.pump();
+      expect(find.text('Control server unreachable after 25s'), findsOneWidget);
+
+      // Defensive: non-empty error banner stays visible even if state snaps to disconnected.
+      ctrl.conn.value = FxConnState.disconnected;
+      await tester.pump();
+      expect(find.text('Control server unreachable after 25s'), findsOneWidget);
+
+      // Negative control: clean user disconnect hides banner.
+      ctrl.lastControlError.value = null;
+      await tester.pump();
+      expect(find.text('Control server unreachable after 25s'), findsNothing);
+
+      // Negative control: connected state hides banner even if a diagnostic string were lingering.
+      ctrl.lastControlError.value = 'Control server unreachable after 25s';
+      ctrl.conn.value = FxConnState.connected;
+      await tester.pump();
+      expect(find.text('Control server unreachable after 25s'), findsNothing);
+
+      // Dispose ConnectTab so its 1s duration ticker is cancelled cleanly.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
   });
 }

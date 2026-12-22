@@ -114,8 +114,26 @@ import Foundation
         appDiag.recordFailure(message: unwrapped, nowMs: 2_000_000)
         precondition(appDiag.readFailure(maxAgeMs: 300_000, nowMs: 2_050_000)?.contains("Control server unreachable") == true)
         precondition(appDiag.readFailure(maxAgeMs: 300_000, nowMs: 2_500_000) == nil) // expired negative control
+
+        // Gate 4b disconnect resolver positive & negative controls:
+        // 1) Unexpected disconnect with persisted failure -> state=error without redundant OS query.
+        let rFailure = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: true, nowMs: 2_050_000)
+        precondition(rFailure.state == "error" && (rFailure.lastControlError?.contains("Control server unreachable") == true) && !rFailure.shouldQuerySystemError)
+        // 2) Negative control: user-initiated stop clears persisted failure and MUST NOT surface error or query OS.
+        let rUserStop = appDiag.resolveDisconnected(wasUserStopped: true, hadActiveAttempt: true, nowMs: 2_050_000)
+        precondition(rUserStop.state == "disconnected" && rUserStop.lastControlError == nil && !rUserStop.shouldQuerySystemError)
+        precondition(appDiag.readFailure(nowMs: 2_050_000) == nil && appDiag.readBootstrap(nowMs: 2_050_000) == nil)
+        // 3) OS 25s start timeout killed extension before fail() ran, leaving only bootstrap retry error -> state=error.
+        appDiag.recordBootstrap(error: "Control server unreachable after 25s", attempt: 4, nowMs: 3_000_000)
+        let rTimeoutKill = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: true, nowMs: 3_010_000)
+        precondition(rTimeoutKill.state == "error" && rTimeoutKill.lastControlError == "Control server unreachable after 25s" && !rTimeoutKill.shouldQuerySystemError)
+        // 4) Negative control: cold launch (hadActiveAttempt=false) with no failure does NOT query stale OS disconnect error.
         appDiag.clearAll()
-        precondition(appDiag.readBootstrap(nowMs: 1_010_000) == nil && appDiag.readFailure(nowMs: 2_050_000) == nil)
+        let rColdLaunch = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: false, nowMs: 3_010_000)
+        precondition(rColdLaunch.state == "disconnected" && rColdLaunch.lastControlError == nil && !rColdLaunch.shouldQuerySystemError)
+        // 5) Unexpected disconnect after active attempt with empty App Group falls back to iOS fetchLastDisconnectError.
+        let rFallback = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: true, nowMs: 3_010_000)
+        precondition(rFallback.state == "disconnected" && rFallback.lastControlError == nil && rFallback.shouldQuerySystemError)
 
         print("TunnelPolicyTests: settings, families, socket buffers, 65535B atomic frame, generation lifecycle, live stats and bootstrap diagnostics passed")
     }

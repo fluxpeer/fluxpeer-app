@@ -376,4 +376,36 @@ struct TunnelDiagnosticsStore {
         defaults.removeObject(forKey: Self.failureKey)
         defaults.removeObject(forKey: Self.bootstrapKey)
     }
+
+    struct DisconnectResolution: Equatable {
+        let state: String
+        let lastControlError: String?
+        let shouldQuerySystemError: Bool
+    }
+
+    /// Resolves a `.disconnected` transition deterministically so user-initiated
+    /// stops never flash stale system errors while unexpected start/runtime
+    /// failures (including OS start timeouts that kill the extension before
+    /// `fail()` finishes) always surface a sanitized error state.
+    func resolveDisconnected(
+        wasUserStopped: Bool,
+        hadActiveAttempt: Bool,
+        nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> DisconnectResolution {
+        if wasUserStopped {
+            clearAll()
+            return DisconnectResolution(state: "disconnected", lastControlError: nil, shouldQuerySystemError: false)
+        }
+        if let failure = readFailure(nowMs: nowMs) {
+            return DisconnectResolution(state: "error", lastControlError: failure, shouldQuerySystemError: false)
+        }
+        if hadActiveAttempt, let boot = readBootstrap(nowMs: nowMs) {
+            return DisconnectResolution(state: "error", lastControlError: boot.error, shouldQuerySystemError: false)
+        }
+        return DisconnectResolution(
+            state: "disconnected",
+            lastControlError: nil,
+            shouldQuerySystemError: hadActiveAttempt
+        )
+    }
 }

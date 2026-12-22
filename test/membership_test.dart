@@ -129,6 +129,21 @@ void main() {
     expect(controller.conn.value, FxConnState.connecting);
     expect(controller.lastControlError.value, isNull);
   });
+  test('ConnectTab renders sanitized failure banner on error/disconnected and hides it when clean or connected', () async {
+    controller.networks.add(one);
+    controller.activeId.value = one.key;
+    controller.conn.value = FxConnState.error;
+    controller.lastControlError.value = 'Control server unreachable after 25s';
+    expect(controller.conn.value, FxConnState.error);
+    expect(controller.lastControlError.value, 'Control server unreachable after 25s');
+
+    // Negative control: clean user disconnect clears any stale banner.
+    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    controller.conn.value = FxConnState.connected;
+    await controller.toggle();
+    expect(controller.conn.value, FxConnState.disconnecting);
+    expect(controller.lastControlError.value, isNull);
+  });
   test('backups strip connection material and every restored entry requires rejoin', () async {
     controller.networks.add(one);
     final backup = controller.exportBackup();

@@ -107,6 +107,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         DispatchQueue.main.async {
             if reason == .userInitiated {
                 self.diagnostics.clearAll()
+            } else if self.starting != nil {
+                let message = self.statsStore.lastControlError
+                    ?? "Tunnel start timed out or stopped before ready (reason \(reason.rawValue))"
+                self.diagnostics.recordFailure(message: message)
             }
             self.teardown { error in
                 let complete = self.starting; self.starting = nil
