@@ -159,7 +159,23 @@ void main() {
         'ConnectTab displays failure banner on error/disconnected and hides it when clean or connected',
         (tester) async {
       Get.reset();
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(fluxChannel, (_) async => {
+            'state': 'disconnected',
+            'peers': const <Map<String, dynamic>>[],
+          });
       final ctrl = AppController(storage: storage);
+      Get.put<AppController>(ctrl);
+
+      await tester.pumpWidget(GetMaterialApp(
+        translations: AppMessages(),
+        locale: const Locale('en'),
+        home: const Scaffold(body: ConnectTab()),
+      ));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
       const net = FxNetwork(
         id: 'net-1',
         name: 'qa-net',
@@ -171,13 +187,6 @@ void main() {
       ctrl.activeId.value = net.key;
       ctrl.conn.value = FxConnState.error;
       ctrl.lastControlError.value = 'Control server unreachable after 25s';
-      Get.put<AppController>(ctrl);
-
-      await tester.pumpWidget(GetMaterialApp(
-        translations: AppMessages(),
-        locale: const Locale('en'),
-        home: const Scaffold(body: ConnectTab()),
-      ));
       await tester.pump();
       expect(find.text('Control server unreachable after 25s'), findsOneWidget);
 
