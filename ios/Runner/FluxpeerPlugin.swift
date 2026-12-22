@@ -22,9 +22,11 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     private var sink: FlutterEventSink?
     private var connectedAtMs: Int?
     private var statsTimer: Timer?
+    private var userStopped = false
     private var snapshot: [String: Any] = ["state": "disconnected", "peers": []]
 
     private var store: UserDefaults { UserDefaults(suiteName: Self.appGroup) ?? .standard }
+    private var diagnostics: TunnelDiagnosticsStore { TunnelDiagnosticsStore(defaults: store) }
 
     static func register(with registrar: FlutterPluginRegistrar) {
         let inst = FluxpeerPlugin()
@@ -57,7 +59,11 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case "leave": leave(call.arguments as? [String: Any] ?? [:], result)
         case "join": join(call.arguments as? [String: Any] ?? [:], result)
         case "start": start(call.arguments as? [String: Any] ?? [:], result)
-        case "stop": manager?.connection.stopVPNTunnel(); result(nil)
+        case "stop":
+            userStopped = true
+            diagnostics.clearAll()
+            manager?.connection.stopVPNTunnel()
+            result(nil)
         case "getCurrentState":
             if let st = manager?.connection.status, [.connected, .connecting, .reasserting].contains(st) {
                 requestLiveStats { snap in result(snap) }
@@ -224,6 +230,8 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
             mgr.loadFromPreferences { error in
                 if let error { result(FlutterError(code: "load_failed", message: "\(error)", details: nil)); return }
                 self?.manager = mgr
+                self?.userStopped = false
+                self?.diagnostics.clearAll()
                 do { try mgr.connection.startVPNTunnel(); result(nil) }
                 catch { result(FlutterError(code: "start_failed", message: "\(error)", details: nil)) }
             }
@@ -299,8 +307,9 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     }
 
     @objc private func statusChanged() {
-        let state: String
-        switch manager?.connection.status ?? .disconnected {
+        let connStatus = manager?.connection.status ?? .disconnected
+        var state: String
+        switch connStatus {
         case .connecting, .reasserting: state = "connecting"
         case .connected: state = "connected"
         case .disconnecting: state = "disconnecting"
@@ -312,12 +321,31 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
            let raw = proto.providerConfiguration?["flux_config"] as? String,
            let record = try? networkArgument(["network": raw]), let key = try? MembershipStore.key(record) { snap["networkId"] = key }
         if state == "connected" {
+            userStopped = false
+            diagnostics.clearAll()
             let startedAt = connectedAtMs ?? Int(Date().timeIntervalSince1970 * 1000)
             connectedAtMs = startedAt
             snap["connectedAtMs"] = startedAt
             if let existingOverlay = snapshot["overlayV4"] as? String { snap["overlayV4"] = existingOverlay }
+        } else if state == "connecting" {
+            userStopped = false
+            connectedAtMs = nil
+            if let boot = diagnostics.readBootstrap() {
+                snap["lastControlError"] = boot.error
+                snap["retryAttempt"] = boot.attempt
+            }
         } else {
             connectedAtMs = nil
+            if state == "disconnected" {
+                if userStopped {
+                    userStopped = false
+                    diagnostics.clearAll()
+                } else if let failure = diagnostics.readFailure() {
+                    state = "error"
+                    snap["state"] = "error"
+                    snap["lastControlError"] = failure
+                }
+            }
         }
         snapshot = snap
         DispatchQueue.main.async {
@@ -325,6 +353,30 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
             self.updateStatsPolling()
             if state == "connected" || state == "connecting" {
                 self.requestLiveStats(completion: nil)
+            } else if state == "disconnected" && !self.userStopped {
+                self.checkSystemDisconnectError()
+            }
+        }
+    }
+
+    private func checkSystemDisconnectError() {
+        guard #available(iOS 16.0, *),
+              let connection = manager?.connection,
+              connection.status == .disconnected
+        else { return }
+        connection.fetchLastDisconnectError { [weak self] error in
+            DispatchQueue.main.async {
+                guard let self,
+                      !self.userStopped,
+                      self.manager?.connection.status == .disconnected,
+                      let error
+                else { return }
+                let detail = TunnelDiagnosticsStore.sanitize(error.localizedDescription)
+                var snap = self.snapshot
+                snap["state"] = "error"
+                snap["lastControlError"] = detail
+                self.snapshot = snap
+                self.sink?(snap)
             }
         }
     }
@@ -341,6 +393,18 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         }
     }
 
+    private func applyBootstrapFallbackIfConnecting() {
+        guard let st = manager?.connection.status, [.connecting, .reasserting].contains(st),
+              let boot = diagnostics.readBootstrap()
+        else { return }
+        var snap = snapshot
+        snap["state"] = "connecting"
+        snap["lastControlError"] = boot.error
+        snap["retryAttempt"] = boot.attempt
+        snapshot = snap
+        sink?(snap)
+    }
+
     private func requestLiveStats(completion: (([String: Any]) -> Void)?) {
         guard let session = manager?.connection as? NETunnelProviderSession,
               [.connected, .connecting, .reasserting].contains(session.status),
@@ -348,6 +412,9 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         else {
             completion?(snapshot)
             return
+        }
+        if [.connecting, .reasserting].contains(session.status) {
+            applyBootstrapFallbackIfConnecting()
         }
         do {
             try session.sendProviderMessage(request) { [weak self] response in
@@ -371,11 +438,15 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
                         if let startedAt = self.connectedAtMs, st == .connected { snap["connectedAtMs"] = startedAt }
                         if decoded.retryAttempt > 0 {
                             snap["retryAttempt"] = decoded.retryAttempt
+                        } else if st != .connected, let boot = self.diagnostics.readBootstrap() {
+                            snap["retryAttempt"] = boot.attempt
                         } else {
                             snap.removeValue(forKey: "retryAttempt")
                         }
                         if let err = decoded.lastControlError {
                             snap["lastControlError"] = err
+                        } else if st != .connected, let boot = self.diagnostics.readBootstrap() {
+                            snap["lastControlError"] = boot.error
                         } else {
                             snap.removeValue(forKey: "lastControlError")
                         }
@@ -383,11 +454,13 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
                         self.sink?(snap)
                         completion?(snap)
                     } else {
+                        self.applyBootstrapFallbackIfConnecting()
                         completion?(self.snapshot)
                     }
                 }
             }
         } catch {
+            applyBootstrapFallbackIfConnecting()
             completion?(snapshot)
         }
     }

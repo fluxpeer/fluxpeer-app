@@ -110,6 +110,25 @@ void main() {
     final joinedWhileIdle = await controller.joinToken('fp://join/dummy2', 'phone');
     expect(controller.activeId.value, joinedWhileIdle.key);
   });
+  test('connect failures persist lastControlError on AppController and clear on next connect', () async {
+    controller.networks.add(one);
+    controller.activeId.value = one.key;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'start') {
+        throw PlatformException(code: 'start_failed', message: 'Control server unreachable after 25s');
+      }
+      return null;
+    });
+    await controller.toggle();
+    expect(controller.conn.value, FxConnState.error);
+    expect(controller.lastControlError.value, contains('Control server unreachable after 25s'));
+
+    // Next successful connect clears the prior failure diagnostic.
+    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    await controller.toggle();
+    expect(controller.conn.value, FxConnState.connecting);
+    expect(controller.lastControlError.value, isNull);
+  });
   test('backups strip connection material and every restored entry requires rejoin', () async {
     controller.networks.add(one);
     final backup = controller.exportBackup();

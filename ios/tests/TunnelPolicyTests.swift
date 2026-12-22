@@ -98,6 +98,25 @@ import Foundation
         let clearedDecoded = TunnelStats.decodeAppResponse(diagStore.encodedResponse()!)!
         precondition(clearedDecoded.lastControlError == nil && clearedDecoded.retryAttempt == 0)
 
+        // Gate 4b (BUG-IOS-04b): App Group TunnelDiagnosticsStore persists bootstrap & terminal failures,
+        // unwraps JSON engine errors, redacts secrets, expires stale records, and clears cleanly.
+        let diagSuite = "fluxpeer-diag-test-\(UUID().uuidString)"
+        guard let diagDefaults = UserDefaults(suiteName: diagSuite) else { fatalError("diag suite unavailable") }
+        defer { diagDefaults.removePersistentDomain(forName: diagSuite) }
+        let appDiag = TunnelDiagnosticsStore(defaults: diagDefaults)
+        let unwrapped = TunnelDiagnosticsStore.extractEngineError(#"{"error":"Control server unreachable (attempt 3): POST https://u:pw@ctl.example Bearer tok123 auth_token=sec999 key=\#(String(repeating: "ab", count: 32))"}"#)
+        precondition(unwrapped.contains("Control server unreachable (attempt 3)"))
+        precondition(!unwrapped.contains("pw") && !unwrapped.contains("tok123") && !unwrapped.contains("sec999") && !unwrapped.contains("abababab"))
+        appDiag.recordBootstrap(error: "Control server unreachable (attempt 2): timed out", attempt: 2, nowMs: 1_000_000)
+        let bootRead = appDiag.readBootstrap(maxAgeMs: 60_000, nowMs: 1_010_000)
+        precondition(bootRead?.attempt == 2 && bootRead?.error.contains("attempt 2") == true)
+        precondition(appDiag.readBootstrap(maxAgeMs: 60_000, nowMs: 1_200_000) == nil) // expired negative control
+        appDiag.recordFailure(message: unwrapped, nowMs: 2_000_000)
+        precondition(appDiag.readFailure(maxAgeMs: 300_000, nowMs: 2_050_000)?.contains("Control server unreachable") == true)
+        precondition(appDiag.readFailure(maxAgeMs: 300_000, nowMs: 2_500_000) == nil) // expired negative control
+        appDiag.clearAll()
+        precondition(appDiag.readBootstrap(nowMs: 1_010_000) == nil && appDiag.readFailure(nowMs: 2_050_000) == nil)
+
         print("TunnelPolicyTests: settings, families, socket buffers, 65535B atomic frame, generation lifecycle, live stats and bootstrap diagnostics passed")
     }
 }

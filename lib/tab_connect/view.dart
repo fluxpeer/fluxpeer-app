@@ -102,7 +102,7 @@ class _ConnectTabState extends State<ConnectTab> {
                       ConnectRing(state: s, onTap: c.toggle),
                       const SizedBox(height: FxSpace.x6),
                       Text(statusLabel(s), style: FxText.heading),
-                      if ((s == FxConnState.connecting || s == FxConnState.error) &&
+                      if (s != FxConnState.connected &&
                           (c.lastControlError.value?.isNotEmpty ?? false)) ...[
                         const SizedBox(height: FxSpace.x2),
                         ConstrainedBox(
@@ -110,7 +110,11 @@ class _ConnectTabState extends State<ConnectTab> {
                           child: Text(
                             c.lastControlError.value!,
                             textAlign: TextAlign.center,
-                            style: FxText.caption.copyWith(color: Fx.warning),
+                            style: FxText.caption.copyWith(
+                              color: s == FxConnState.error
+                                  ? Fx.danger
+                                  : Fx.warning,
+                            ),
                           ),
                         ),
                       ],

@@ -255,3 +255,125 @@ enum TunnelStats {
         return (overlayV4, normalizePeers(rawPeers), forceRelay, relayConnected, bootstrapStatus, retryAttempt, lastControlError)
     }
 }
+
+/// Shared App Group diagnostic channel between PacketTunnel (extension process)
+/// and Runner (app process). Needed because iOS queues/drops `handleAppMessage`
+/// while `startTunnel` is still in flight and tears down the extension process
+/// immediately on `cancelTunnelWithError`, leaving `NEVPNStatus.disconnected`
+/// with no error detail unless persisted across processes.
+struct TunnelDiagnosticsStore {
+    static let appGroup = "group.org.fluxpeer.ios"
+    private static let failureKey = "__last_tunnel_failure"
+    private static let bootstrapKey = "__last_tunnel_bootstrap"
+
+    let defaults: UserDefaults
+
+    init(defaults: UserDefaults = UserDefaults(suiteName: TunnelDiagnosticsStore.appGroup) ?? .standard) {
+        self.defaults = defaults
+    }
+
+    static func extractEngineError(_ raw: String) -> String {
+        if let data = raw.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let msg = obj["error"] as? String,
+           !msg.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return sanitize(msg)
+        }
+        return sanitize(raw)
+    }
+
+    static func sanitize(_ raw: String) -> String {
+        var text = raw
+            .replacingOccurrences(of: "\r", with: " ")
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Redact embedded URL credentials (`https://user:pass@host` -> `https://[redacted]@host`).
+        if let regex = try? NSRegularExpression(pattern: "(https?://)[^/\\s@]+@", options: [.caseInsensitive]) {
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: "$1[redacted]@"
+            )
+        }
+        if let regex = try? NSRegularExpression(pattern: "Bearer\\s+[A-Za-z0-9._~+/=-]+", options: [.caseInsensitive]) {
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: "Bearer [redacted]"
+            )
+        }
+        if let regex = try? NSRegularExpression(pattern: "(auth[_-]?token|private[_-]?key|client_prikey|password|secret)[\"']?\\s*[:=]\\s*[\"']?[^\\s,}\\]]+", options: [.caseInsensitive]) {
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: "$1=[redacted]"
+            )
+        }
+        if let regex = try? NSRegularExpression(pattern: "\\b[0-9a-fA-F]{32,}\\b", options: []) {
+            text = regex.stringByReplacingMatches(
+                in: text,
+                range: NSRange(text.startIndex..., in: text),
+                withTemplate: "[redacted-key]"
+            )
+        }
+        text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return "Connection failed" }
+        if text.count > 180 { return String(text.prefix(179)) + "…" }
+        return text
+    }
+
+    func recordBootstrap(error: String, attempt: Int, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        let payload: [String: Any] = [
+            "error": Self.sanitize(error),
+            "attempt": max(1, attempt),
+            "ts": nowMs,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload),
+           let raw = String(data: data, encoding: .utf8) {
+            defaults.set(raw, forKey: Self.bootstrapKey)
+        }
+    }
+
+    func clearBootstrap() {
+        defaults.removeObject(forKey: Self.bootstrapKey)
+    }
+
+    func readBootstrap(maxAgeMs: Int64 = 120_000, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> (error: String, attempt: Int)? {
+        guard let raw = defaults.string(forKey: Self.bootstrapKey),
+              let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let err = obj["error"] as? String, !err.isEmpty,
+              let ts = (obj["ts"] as? NSNumber)?.int64Value,
+              nowMs - ts <= maxAgeMs
+        else { return nil }
+        let attempt = (obj["attempt"] as? NSNumber)?.intValue ?? 1
+        return (err, max(1, attempt))
+    }
+
+    func recordFailure(message: String, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) {
+        let payload: [String: Any] = [
+            "error": Self.sanitize(message),
+            "ts": nowMs,
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload),
+           let raw = String(data: data, encoding: .utf8) {
+            defaults.set(raw, forKey: Self.failureKey)
+        }
+    }
+
+    func readFailure(maxAgeMs: Int64 = 300_000, nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> String? {
+        guard let raw = defaults.string(forKey: Self.failureKey),
+              let data = raw.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let err = obj["error"] as? String, !err.isEmpty,
+              let ts = (obj["ts"] as? NSNumber)?.int64Value,
+              nowMs - ts <= maxAgeMs
+        else { return nil }
+        return err
+    }
+
+    func clearAll() {
+        defaults.removeObject(forKey: Self.failureKey)
+        defaults.removeObject(forKey: Self.bootstrapKey)
+    }
+}

@@ -124,11 +124,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
             caseSensitive: false)
         .hasMatch(raw);
     final message = revoked ? 'connect.revokedHint'.tr : raw;
+    lastControlError.value = message;
+    _lastErrorToast = message;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (Get.overlayContext != null) {
         Get.snackbar(
-          'fluxpeer',
+          '',
           message,
+          titleText: const SizedBox.shrink(),
           colorText: Fx.fgPrimary,
           backgroundColor: Fx.bgElevated,
         );
@@ -137,18 +140,55 @@ class AppController extends GetxController with WidgetsBindingObserver {
   }
 
   String? _lastWarning;
+  String? _lastErrorToast;
 
   void _apply(FxStateSnapshot s) {
     if (s.warning != null && s.warning != _lastWarning) {
-      Get.snackbar('fluxpeer', s.warning!);
+      Get.snackbar(
+        '',
+        s.warning!,
+        titleText: const SizedBox.shrink(),
+        colorText: Fx.fgPrimary,
+        backgroundColor: Fx.bgElevated,
+      );
     }
     _lastWarning = s.warning;
     conn.value = s.state;
     peers.assignAll(s.peers);
     overlay.value = s.overlayV4 ?? active?.overlayV4;
     connectedAtMs.value = s.connectedAtMs;
-    lastControlError.value = s.state == FxConnState.connected ? null : s.lastControlError;
-    retryAttempt.value = s.state == FxConnState.connected ? null : s.retryAttempt;
+    if (s.state == FxConnState.connected) {
+      lastControlError.value = null;
+      retryAttempt.value = null;
+      _lastErrorToast = null;
+    } else {
+      final err = s.lastControlError;
+      if (err != null && err.isNotEmpty) {
+        final revoked = RegExp(
+                r'\b(401|403|unauthorized|permission\s*denied|revoked)\b',
+                caseSensitive: false)
+            .hasMatch(err);
+        final display = revoked ? 'connect.revokedHint'.tr : err;
+        lastControlError.value = display;
+        if (s.state == FxConnState.error && display != _lastErrorToast) {
+          _lastErrorToast = display;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (Get.overlayContext != null) {
+              Get.snackbar(
+                '',
+                display,
+                titleText: const SizedBox.shrink(),
+                colorText: Fx.fgPrimary,
+                backgroundColor: Fx.bgElevated,
+              );
+            }
+          });
+        }
+      } else if (s.state != FxConnState.error) {
+        lastControlError.value = null;
+      }
+      retryAttempt.value = s.retryAttempt;
+    }
     if (s.networkId != null && s.state != FxConnState.disconnected) {
       final matches = networks.where((n) => n.key == s.networkId || n.id == s.networkId).toList();
       activeId.value = matches.length == 1 ? matches.single.key : null;
@@ -176,12 +216,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
         conn.value = FxConnState.disconnecting;
         lastControlError.value = null;
         retryAttempt.value = null;
+        _lastErrorToast = null;
         await FluxpeerChannel.stopTunnel();
       } else {
         if (net.needsRejoin) throw StateError('Rejoin this network before connecting');
         conn.value = FxConnState.connecting;
         lastControlError.value = null;
         retryAttempt.value = null;
+        _lastErrorToast = null;
         await FluxpeerChannel.startTunnel(net);
       }
     } catch (error) { _nativeError(error); }

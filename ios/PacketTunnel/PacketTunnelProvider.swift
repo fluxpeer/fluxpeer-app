@@ -5,6 +5,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let engineQueue = DispatchQueue(label: "fluxpeer.engine.lifecycle")
     private var lifecycle = TunnelLifecycle()
     private var statsStore = TunnelStatsStore()
+    private let diagnostics = TunnelDiagnosticsStore()
     private var bridge: PacketBridge?
     private var record: [String: Any] = [:]
     private var starting: ((Error?) -> Void)?
@@ -19,6 +20,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
     private func start(_ completion: @escaping (Error?) -> Void) {
         guard !lifecycle.active && !stopping && !routeInFlight else { completion(TunnelPolicy.error("Tunnel lifecycle busy")); return }
+        diagnostics.clearAll()
         do {
             guard let proto = protocolConfiguration as? NETunnelProviderProtocol,
                   let json = proto.providerConfiguration?["flux_config"] as? String,
@@ -34,17 +36,26 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
                 DispatchQueue.main.async {
                     guard self.lifecycle.accepts(generation) else { return }
                     if kind == 2 && self.lifecycle.ready(generation) {
+                        self.diagnostics.clearAll()
                         let complete = self.starting; self.starting = nil; complete?(nil)
                     } else if kind == 3 {
-                        self.fail(TunnelPolicy.error(json), generation)
+                        let msg = TunnelDiagnosticsStore.extractEngineError(json)
+                        self.fail(TunnelPolicy.error(msg), generation)
                     } else if kind == 5 {
-                        self.statsStore.update(json: json, generation: generation)
+                        if self.statsStore.update(json: json, generation: generation) {
+                            if let err = self.statsStore.lastControlError, !err.isEmpty {
+                                self.diagnostics.recordBootstrap(error: err, attempt: self.statsStore.retryAttempt)
+                            } else {
+                                self.diagnostics.clearBootstrap()
+                            }
+                        }
                     }
                 }
                 return 0
             }
             try bridge.startEngine(config, generation: generation)
         } catch {
+            diagnostics.recordFailure(message: error.localizedDescription)
             if lifecycle.active { fail(error, lifecycle.generation) } else { completion(error) }
         }
     }
@@ -83,14 +94,20 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     }
     private func fail(_ error: Error, _ generation: UInt64) {
         guard lifecycle.accepts(generation) else { return }
+        diagnostics.recordFailure(message: error.localizedDescription)
         teardown { stopError in
+            let finalError = stopError ?? error
+            self.diagnostics.recordFailure(message: finalError.localizedDescription)
             let complete = self.starting; self.starting = nil
-            complete?(stopError ?? error)
-            self.cancelTunnelWithError(stopError ?? error)
+            complete?(finalError)
+            self.cancelTunnelWithError(finalError)
         }
     }
     override func stopTunnel(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         DispatchQueue.main.async {
+            if reason == .userInitiated {
+                self.diagnostics.clearAll()
+            }
             self.teardown { error in
                 let complete = self.starting; self.starting = nil
                 complete?(error ?? TunnelPolicy.error("Tunnel stopped before ready"))
