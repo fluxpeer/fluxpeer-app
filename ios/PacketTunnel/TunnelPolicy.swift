@@ -384,28 +384,28 @@ struct TunnelDiagnosticsStore {
     }
 
     /// Resolves a `.disconnected` transition deterministically so user-initiated
-    /// stops never flash stale system errors while unexpected start/runtime
-    /// failures (including OS start timeouts that kill the extension before
-    /// `fail()` finishes) always surface a sanitized error state.
+    /// stops and cold-start idle states never surface stale errors, while unexpected
+    /// start/runtime failures (including OS start timeouts that kill the extension
+    /// before `fail()` finishes) always surface a sanitized error state.
     func resolveDisconnected(
         wasUserStopped: Bool,
         hadActiveAttempt: Bool,
         nowMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
     ) -> DisconnectResolution {
-        if wasUserStopped {
+        if wasUserStopped || !hadActiveAttempt {
             clearAll()
             return DisconnectResolution(state: "disconnected", lastControlError: nil, shouldQuerySystemError: false)
         }
         if let failure = readFailure(nowMs: nowMs) {
             return DisconnectResolution(state: "error", lastControlError: failure, shouldQuerySystemError: false)
         }
-        if hadActiveAttempt, let boot = readBootstrap(nowMs: nowMs) {
+        if let boot = readBootstrap(nowMs: nowMs) {
             return DisconnectResolution(state: "error", lastControlError: boot.error, shouldQuerySystemError: false)
         }
         return DisconnectResolution(
             state: "disconnected",
             lastControlError: nil,
-            shouldQuerySystemError: hadActiveAttempt
+            shouldQuerySystemError: true
         )
     }
 }

@@ -127,10 +127,13 @@ import Foundation
         appDiag.recordBootstrap(error: "Control server unreachable after 25s", attempt: 4, nowMs: 3_000_000)
         let rTimeoutKill = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: true, nowMs: 3_010_000)
         precondition(rTimeoutKill.state == "error" && rTimeoutKill.lastControlError == "Control server unreachable after 25s" && !rTimeoutKill.shouldQuerySystemError)
-        // 4) Negative control: cold launch (hadActiveAttempt=false) with no failure does NOT query stale OS disconnect error.
-        appDiag.clearAll()
+        // 4) Negative control: cold launch (hadActiveAttempt=false) MUST clear stale App Group failure/bootstrap
+        //    and MUST NOT surface a stale error banner or query stale OS disconnect error.
+        appDiag.recordFailure(message: "Stale error from previous app session", nowMs: 3_005_000)
+        appDiag.recordBootstrap(error: "Stale bootstrap from previous session", attempt: 3, nowMs: 3_005_000)
         let rColdLaunch = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: false, nowMs: 3_010_000)
         precondition(rColdLaunch.state == "disconnected" && rColdLaunch.lastControlError == nil && !rColdLaunch.shouldQuerySystemError)
+        precondition(appDiag.readFailure(nowMs: 3_010_000) == nil && appDiag.readBootstrap(nowMs: 3_010_000) == nil)
         // 5) Unexpected disconnect after active attempt with empty App Group falls back to iOS fetchLastDisconnectError.
         let rFallback = appDiag.resolveDisconnected(wasUserStopped: false, hadActiveAttempt: true, nowMs: 3_010_000)
         precondition(rFallback.state == "disconnected" && rFallback.lastControlError == nil && rFallback.shouldQuerySystemError)

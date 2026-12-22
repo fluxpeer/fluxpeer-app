@@ -300,8 +300,11 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
 
     private func loadManager() {
         NETunnelProviderManager.loadAllFromPreferences { [weak self] managers, _ in
-            self?.manager = managers?.first { ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleId }
-            self?.statusChanged()
+            guard let self else { return }
+            if self.manager == nil {
+                self.manager = managers?.first { ($0.protocolConfiguration as? NETunnelProviderProtocol)?.providerBundleIdentifier == Self.extensionBundleId }
+            }
+            self.statusChanged()
         }
     }
 
