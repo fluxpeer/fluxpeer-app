@@ -240,6 +240,15 @@ class VpnServiceTest {
             // Engine config forwards pq_private_seed when enrolled with ML-DSA-65.
             val pqRec = record().put("pq_private_seed", "cc".repeat(32))
             assertEquals("cc".repeat(32), AndroidNodeConfig.engine(pqRec).optString("pq_private_seed"))
+
+            // Bootstrap control retry diagnostics surface before onReady without fake-green connected.
+            val changed2 = routes().put("subnets", org.json.JSONArray(listOf("198.51.100.0/24")))
+            service.onRoutes(second, changed2.toString()); drain()
+            val third = engine.generations.last()
+            service.onStats(third, """{"peers":[],"bootstrapStatus":"retrying","retryAttempt":2,"lastControlError":"Control server unreachable (attempt 2): timed out"}"""); drain()
+            assertEquals("connecting", FluxpeerBridge.snapshot["state"])
+            assertEquals("Control server unreachable (attempt 2): timed out", FluxpeerBridge.snapshot["lastControlError"])
+            assertEquals(2, FluxpeerBridge.snapshot["retryAttempt"])
         } finally { controller.destroy(); drain(); peers.forEach { it.close() } }
     }
 }

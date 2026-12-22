@@ -264,6 +264,8 @@ class FxStateSnapshot {
   final String? overlayV4;
   final int? connectedAtMs;
   final String? warning;
+  final String? lastControlError;
+  final int? retryAttempt;
   final int? generation;
   final String? securitySequence;
   final List<FxPeer> peers;
@@ -274,6 +276,8 @@ class FxStateSnapshot {
     this.overlayV4,
     this.connectedAtMs,
     this.warning,
+    this.lastControlError,
+    this.retryAttempt,
     this.generation,
     this.securitySequence,
     this.peers = const [],
@@ -285,6 +289,8 @@ class FxStateSnapshot {
         overlayV4: j['overlayV4'] as String?,
         connectedAtMs: (j['connectedAtMs'] as num?)?.toInt(),
         warning: j['warning'] as String?,
+        lastControlError: j['lastControlError'] as String?,
+        retryAttempt: (j['retryAttempt'] as num?)?.toInt(),
         generation: (j['generation'] as num?)?.toInt(),
         securitySequence: j['sequence']?.toString(),
         peers: (j['peers'] as List?)

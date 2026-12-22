@@ -11,12 +11,15 @@ final class PacketBridge {
     private var source: DispatchSourceRead?
     private var reading = false
     private var closed = false
+    private var readBuffer = [UInt8](repeating: 0, count: 65539)
     var blockIPv6 = false
     var failed: ((Error) -> Void)?
     init(_ flow: NEPacketTunnelFlow) throws {
         var pair: [Int32] = [-1, -1]
         guard socketpair(AF_UNIX, SOCK_DGRAM, 0, &pair) == 0 else { throw TunnelPolicy.error("packet socketpair failed") }
         guard fcntl(pair[0], F_SETFL, O_NONBLOCK) == 0 else { Darwin.close(pair[0]); Darwin.close(pair[1]); throw TunnelPolicy.error("packet socket setup failed") }
+        PacketSocketTuning.configureBuffers(pair[0])
+        PacketSocketTuning.configureBuffers(pair[1])
         self.flow = flow; socket = pair[0]; engine = pair[1]
     }
     func startEngine(_ config: String, generation: UInt64) throws {
@@ -46,13 +49,31 @@ final class PacketBridge {
         }
     }
     private func drain() {
-        var bytes = [UInt8](repeating: 0, count: 65539)
-        for _ in 0..<32 {
-            let count = Darwin.recv(socket, &bytes, bytes.count, 0)
-            if count < 0 { if errno != EAGAIN { failed?(TunnelPolicy.error("packet read failed")) }; return }
+        var packets: [Data] = []
+        var families: [NSNumber] = []
+        packets.reserveCapacity(64)
+        families.reserveCapacity(64)
+        for _ in 0..<256 {
+            let count = readBuffer.withUnsafeMutableBytes { buf in
+                Darwin.recv(socket, buf.baseAddress, buf.count, 0)
+            }
+            if count < 0 {
+                if errno != EAGAIN && errno != EWOULDBLOCK {
+                    if !packets.isEmpty {
+                        _ = flow.writePackets(packets, withProtocols: families)
+                    }
+                    failed?(TunnelPolicy.error("packet read failed"))
+                    return
+                }
+                break
+            }
             guard count > 4 else { continue }
-            guard let (packet, family) = PacketFraming.unwrap(Data(bytes.prefix(count)), blockIPv6: blockIPv6) else { continue }
-            if !flow.writePackets([packet], withProtocols: [family]) { failed?(TunnelPolicy.error("packet delivery failed")); return }
+            guard let (packet, family) = PacketFraming.unwrap(Data(readBuffer.prefix(count)), blockIPv6: blockIPv6) else { continue }
+            packets.append(packet)
+            families.append(family)
+        }
+        if !packets.isEmpty && !flow.writePackets(packets, withProtocols: families) {
+            failed?(TunnelPolicy.error("packet delivery failed"))
         }
     }
     func close() {

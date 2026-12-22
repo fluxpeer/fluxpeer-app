@@ -45,6 +45,8 @@ object FluxpeerBridge {
         peers: List<Map<String, Any?>> = emptyList(),
         warning: String? = null,
         generation: Long = (snapshot["generation"] as? Long) ?: 0L,
+        lastControlError: String? = null,
+        retryAttempt: Int? = null,
     ) {
         if (generation < ((snapshot["generation"] as? Long) ?: 0L)) return
         val snap = mutableMapOf<String, Any?>("state" to state, "peers" to peers, "generation" to generation)
@@ -52,6 +54,8 @@ object FluxpeerBridge {
         if (overlayV4 != null) snap["overlayV4"] = overlayV4
         if (connectedAtMs != null) snap["connectedAtMs"] = connectedAtMs
         if (!warning.isNullOrEmpty()) snap["warning"] = warning
+        if (!lastControlError.isNullOrEmpty()) snap["lastControlError"] = lastControlError
+        if (retryAttempt != null && retryAttempt > 0) snap["retryAttempt"] = retryAttempt
         snapshot = snap
         main.post { if (snapshot === snap) sink?.success(snap) }
     }

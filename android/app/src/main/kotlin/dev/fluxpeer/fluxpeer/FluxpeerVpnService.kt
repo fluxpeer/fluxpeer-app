@@ -162,9 +162,28 @@ class FluxpeerVpnService : VpnService() {
                 latestPeers = parsePeers(payload.optJSONArray("peers"))
                 val forceRelay = payload.optBoolean("forceRelay", false)
                 val relayConnected = payload.optBoolean("relayConnected", true)
-                val plan = appliedPlan ?: return@submit
-                val rec = record ?: return@submit
-                val startedAt = connectedAtMs ?: return@submit
+                val lastControlError = if (!payload.isNull("lastControlError")) {
+                    payload.optString("lastControlError", "").takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
+                val retryAttempt = if (!payload.isNull("retryAttempt")) payload.optInt("retryAttempt", 0) else 0
+                val plan = appliedPlan
+                val rec = record
+                val startedAt = connectedAtMs
+                if (plan == null || rec == null || startedAt == null) {
+                    if (lastControlError != null) {
+                        FluxpeerBridge.emit(
+                            "connecting",
+                            networkId = networkId,
+                            peers = emptyList(),
+                            generation = value,
+                            lastControlError = lastControlError,
+                            retryAttempt = retryAttempt,
+                        )
+                    }
+                    return@submit
+                }
                 val message = plan.warnings.joinToString("; ")
                 val effectiveState = if ((rec.optBoolean("exitNode") && !plan.fullTunnel) || (forceRelay && !relayConnected)) {
                     "connecting"
@@ -179,6 +198,8 @@ class FluxpeerVpnService : VpnService() {
                     peers = latestPeers,
                     warning = message,
                     generation = value,
+                    lastControlError = lastControlError,
+                    retryAttempt = retryAttempt,
                 )
             } catch (e: Exception) {
                 android.util.Log.w("fluxpeer-node", "Ignoring malformed engine stats payload", e)

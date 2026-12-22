@@ -78,6 +78,19 @@ void main() {
       expect(second.peers[0].txBytes, greaterThan(first.peers[0].txBytes));
       expect(second.connectedAtMs, equals(first.connectedAtMs));
     });
+
+    test('parses bootstrap control retry diagnostics while connecting', () {
+      final snap = FxStateSnapshot.fromJson({
+        'state': 'connecting',
+        'networkId': 'v2.net',
+        'retryAttempt': 2,
+        'lastControlError': 'Control server unreachable (attempt 2): timed out',
+        'peers': [],
+      });
+      expect(snap.state, FxConnState.connecting);
+      expect(snap.retryAttempt, 2);
+      expect(snap.lastControlError, 'Control server unreachable (attempt 2): timed out');
+    });
   });
 
   group('sanitizeJoinError', () {

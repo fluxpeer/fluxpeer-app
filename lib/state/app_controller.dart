@@ -24,6 +24,8 @@ class AppController extends GetxController with WidgetsBindingObserver {
   final RxList<FxPeer> peers = <FxPeer>[].obs;
   final RxnString overlay = RxnString();
   final RxnInt connectedAtMs = RxnInt();
+  final RxnString lastControlError = RxnString();
+  final RxnInt retryAttempt = RxnInt();
   final RxBool isMock = false.obs;
   final Rxn<AppUpdateInfo> availableUpdate = Rxn<AppUpdateInfo>();
 
@@ -145,6 +147,8 @@ class AppController extends GetxController with WidgetsBindingObserver {
     peers.assignAll(s.peers);
     overlay.value = s.overlayV4 ?? active?.overlayV4;
     connectedAtMs.value = s.connectedAtMs;
+    lastControlError.value = s.state == FxConnState.connected ? null : s.lastControlError;
+    retryAttempt.value = s.state == FxConnState.connected ? null : s.retryAttempt;
     if (s.networkId != null && s.state != FxConnState.disconnected) {
       final matches = networks.where((n) => n.key == s.networkId || n.id == s.networkId).toList();
       activeId.value = matches.length == 1 ? matches.single.key : null;
@@ -170,10 +174,14 @@ class AppController extends GetxController with WidgetsBindingObserver {
     try {
       if (isOn) {
         conn.value = FxConnState.disconnecting;
+        lastControlError.value = null;
+        retryAttempt.value = null;
         await FluxpeerChannel.stopTunnel();
       } else {
         if (net.needsRejoin) throw StateError('Rejoin this network before connecting');
         conn.value = FxConnState.connecting;
+        lastControlError.value = null;
+        retryAttempt.value = null;
         await FluxpeerChannel.startTunnel(net);
       }
     } catch (error) { _nativeError(error); }

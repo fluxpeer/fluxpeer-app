@@ -6,6 +6,7 @@ import Foundation
         let record = try TunnelPolicy.merge(saved, ["exitNode":false, "mtu":1420, "dns":["192.0.2.53"], "excludeRoutes":["192.168.1.0/24","2001:db8::/32"], "user_transport":"anytls"])
         let engine = try TunnelPolicy.engine(record)
         precondition(engine["private_key"] as? String == "private" && engine["use_exit"] as? String == "off")
+        precondition(engine["bootstrap_timeout_secs"] as? Int == 25)
         precondition(engine["pq_private_seed"] as? String == String(repeating:"cc", count:32))
         precondition(engine["force_relay"] as? Bool == true && engine["relay_anytls"] as? Bool == true)
         precondition(engine["mtu"] as? Int == 1420 && engine["dns"] as? [String] == ["192.0.2.53"])
@@ -66,6 +67,37 @@ import Foundation
         precondition(TunnelStats.decodeAppResponse(statsStore.encodedResponse()!)!.peers.isEmpty)
         statsStore.clear()
         precondition(statsStore.encodedResponse() == nil)
-        print("TunnelPolicyTests: settings, families, split/default guard, generation lifecycle and live stats passed")
+        // Gate 1 (BUG-IOS-01): real Darwin AF_UNIX SOCK_DGRAM buffer tuning + 65535B high-MTU atomic frame.
+        var pair: [Int32] = [-1, -1]
+        precondition(socketpair(AF_UNIX, SOCK_DGRAM, 0, &pair) == 0)
+        defer { Darwin.close(pair[0]); Darwin.close(pair[1]) }
+        PacketSocketTuning.configureBuffers(pair[0])
+        PacketSocketTuning.configureBuffers(pair[1])
+        precondition(PacketSocketTuning.socketBufferSize(pair[0], option: SO_SNDBUF) >= 131_072)
+        precondition(PacketSocketTuning.socketBufferSize(pair[1], option: SO_RCVBUF) >= 524_288)
+        var maxV4 = Data(repeating: 0x42, count: 65535)
+        maxV4[0] = 0x45
+        let maxFrame = PacketFraming.wrap(maxV4, family: UInt32(AF_INET), blockIPv6: false)!
+        precondition(maxFrame.count == 65539)
+        let sentMax = maxFrame.withUnsafeBytes { Darwin.send(pair[0], $0.baseAddress, $0.count, 0) }
+        precondition(sentMax == maxFrame.count)
+        var recvMax = [UInt8](repeating: 0, count: 65539)
+        let gotMax = Darwin.recv(pair[1], &recvMax, recvMax.count, 0)
+        precondition(gotMax == maxFrame.count)
+        precondition(PacketFraming.unwrap(Data(recvMax.prefix(gotMax)), blockIPv6: false)?.0 == maxV4)
+
+        // Gate 4 (BUG-IOS-04): bootstrap retry diagnostics propagate and clear across generations.
+        var diagStore = TunnelStatsStore()
+        diagStore.begin(10)
+        let retryJson = #"{"peers":[],"bootstrapStatus":"retrying","retryAttempt":2,"lastControlError":"Control server unreachable (attempt 2): connection timed out"}"#
+        precondition(diagStore.update(json: retryJson, generation: 10))
+        let diagDecoded = TunnelStats.decodeAppResponse(diagStore.encodedResponse()!)!
+        precondition(diagDecoded.bootstrapStatus == "retrying" && diagDecoded.retryAttempt == 2)
+        precondition(diagDecoded.lastControlError == "Control server unreachable (attempt 2): connection timed out")
+        diagStore.begin(11)
+        let clearedDecoded = TunnelStats.decodeAppResponse(diagStore.encodedResponse()!)!
+        precondition(clearedDecoded.lastControlError == nil && clearedDecoded.retryAttempt == 0)
+
+        print("TunnelPolicyTests: settings, families, socket buffers, 65535B atomic frame, generation lifecycle, live stats and bootstrap diagnostics passed")
     }
 }

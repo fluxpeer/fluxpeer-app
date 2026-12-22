@@ -45,7 +45,7 @@ enum TunnelPolicy {
     }
     static func engine(_ record: [String: Any]) throws -> [String: Any] {
         let options = try options(record)
-        var result: [String: Any] = ["listen_port": 0, "tun_name": "fp0", "prefix_len": 32, "exit_veto": true]
+        var result: [String: Any] = ["listen_port": 0, "tun_name": "fp0", "prefix_len": 32, "exit_veto": true, "bootstrap_timeout_secs": 25]
         for (old, new) in [("client_prikey", "private_key"), ("deviceId", "device_id"), ("controlUrl", "control_server"), ("auth_token", "auth_token")] {
             guard let value = record[old] as? String, !value.isEmpty else { throw error("Missing \(old); rejoin required") }
             result[new] = value
@@ -112,6 +112,31 @@ enum PacketFraming {
     }
 }
 
+/// Enlarge Darwin `AF_UNIX` `SOCK_DGRAM` buffers (`SO_SNDBUF`/`SO_RCVBUF`) beyond
+/// the 2 KiB / 4 KiB kernel defaults so high-MTU packets and multi-MiB bursts never
+/// trip `EMSGSIZE` or `ENOBUFS`.
+enum PacketSocketTuning {
+    static func configureBuffers(_ fd: Int32) {
+        for var size: Int32 in [1_048_576, 524_288, 262_144, 131_072] {
+            if setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, socklen_t(MemoryLayout<Int32>.size)) == 0 {
+                break
+            }
+        }
+        for var size: Int32 in [4_194_304, 2_097_152, 1_048_576, 524_288] {
+            if setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &size, socklen_t(MemoryLayout<Int32>.size)) == 0 {
+                break
+            }
+        }
+    }
+
+    static func socketBufferSize(_ fd: Int32, option: Int32) -> Int32 {
+        var value: Int32 = 0
+        var len = socklen_t(MemoryLayout<Int32>.size)
+        guard getsockopt(fd, SOL_SOCKET, option, &value, &len) == 0 else { return -1 }
+        return value
+    }
+}
+
 /// Generation-fenced live peer list and traffic counters shared between the
 /// PacketTunnel extension (producer) and Runner plugin (IPC consumer).
 struct TunnelStatsStore {
@@ -121,6 +146,9 @@ struct TunnelStatsStore {
     private(set) var peers: [[String: Any]] = []
     private(set) var forceRelay = false
     private(set) var relayConnected = true
+    private(set) var bootstrapStatus: String?
+    private(set) var retryAttempt = 0
+    private(set) var lastControlError: String?
 
     mutating func begin(_ generation: UInt64) {
         self.generation = generation
@@ -129,6 +157,9 @@ struct TunnelStatsStore {
         self.peers = []
         self.forceRelay = false
         self.relayConnected = true
+        self.bootstrapStatus = nil
+        self.retryAttempt = 0
+        self.lastControlError = nil
     }
 
     mutating func setOverlay(_ overlayV4: String?, generation: UInt64) {
@@ -146,6 +177,9 @@ struct TunnelStatsStore {
         self.peers = TunnelStats.normalizePeers(rawPeers)
         self.forceRelay = (object["forceRelay"] as? Bool) ?? false
         self.relayConnected = (object["relayConnected"] as? Bool) ?? true
+        self.bootstrapStatus = (object["bootstrapStatus"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        self.retryAttempt = (object["retryAttempt"] as? NSNumber)?.intValue ?? 0
+        self.lastControlError = (object["lastControlError"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         return true
     }
 
@@ -156,8 +190,11 @@ struct TunnelStatsStore {
             "peers": peers,
             "forceRelay": forceRelay,
             "relayConnected": relayConnected,
+            "retryAttempt": retryAttempt,
         ]
         if let overlayV4, !overlayV4.isEmpty { payload["overlayV4"] = overlayV4 }
+        if let bootstrapStatus, !bootstrapStatus.isEmpty { payload["bootstrapStatus"] = bootstrapStatus }
+        if let lastControlError, !lastControlError.isEmpty { payload["lastControlError"] = lastControlError }
         return try? JSONSerialization.data(withJSONObject: payload)
     }
 
@@ -167,6 +204,9 @@ struct TunnelStatsStore {
         peers = []
         forceRelay = false
         relayConnected = true
+        bootstrapStatus = nil
+        retryAttempt = 0
+        lastControlError = nil
     }
 }
 
@@ -194,13 +234,24 @@ enum TunnelStats {
         }
     }
 
-    static func decodeAppResponse(_ data: Data) -> (overlayV4: String?, peers: [[String: Any]], forceRelay: Bool, relayConnected: Bool)? {
+    static func decodeAppResponse(_ data: Data) -> (
+        overlayV4: String?,
+        peers: [[String: Any]],
+        forceRelay: Bool,
+        relayConnected: Bool,
+        bootstrapStatus: String?,
+        retryAttempt: Int,
+        lastControlError: String?
+    )? {
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let rawPeers = obj["peers"] as? [[String: Any]]
         else { return nil }
         let overlayV4 = (obj["overlayV4"] as? String).flatMap { $0.isEmpty ? nil : $0 }
         let forceRelay = (obj["forceRelay"] as? Bool) ?? false
         let relayConnected = (obj["relayConnected"] as? Bool) ?? true
-        return (overlayV4, normalizePeers(rawPeers), forceRelay, relayConnected)
+        let bootstrapStatus = (obj["bootstrapStatus"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let retryAttempt = (obj["retryAttempt"] as? NSNumber)?.intValue ?? 0
+        let lastControlError = (obj["lastControlError"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return (overlayV4, normalizePeers(rawPeers), forceRelay, relayConnected, bootstrapStatus, retryAttempt, lastControlError)
     }
 }

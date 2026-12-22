@@ -59,7 +59,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case "start": start(call.arguments as? [String: Any] ?? [:], result)
         case "stop": manager?.connection.stopVPNTunnel(); result(nil)
         case "getCurrentState":
-            if manager?.connection.status == .connected {
+            if let st = manager?.connection.status, [.connected, .connecting, .reasserting].contains(st) {
                 requestLiveStats { snap in result(snap) }
             } else {
                 result(snapshot)
@@ -323,7 +323,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         DispatchQueue.main.async {
             self.sink?(snap)
             self.updateStatsPolling()
-            if state == "connected" {
+            if state == "connected" || state == "connecting" {
                 self.requestLiveStats(completion: nil)
             }
         }
@@ -332,7 +332,10 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     private func updateStatsPolling() {
         statsTimer?.invalidate()
         statsTimer = nil
-        guard sink != nil, manager?.connection.status == .connected else { return }
+        guard sink != nil,
+              let status = manager?.connection.status,
+              [.connected, .connecting, .reasserting].contains(status)
+        else { return }
         statsTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             self?.requestLiveStats(completion: nil)
         }
@@ -340,7 +343,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
 
     private func requestLiveStats(completion: (([String: Any]) -> Void)?) {
         guard let session = manager?.connection as? NETunnelProviderSession,
-              session.status == .connected,
+              [.connected, .connecting, .reasserting].contains(session.status),
               let request = "stats".data(using: .utf8)
         else {
             completion?(snapshot)
@@ -350,16 +353,32 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
             try session.sendProviderMessage(request) { [weak self] response in
                 DispatchQueue.main.async {
                     guard let self else { completion?(["state": "disconnected", "peers": []]); return }
-                    guard self.manager?.connection.status == .connected else {
+                    guard let st = self.manager?.connection.status,
+                          [.connected, .connecting, .reasserting].contains(st)
+                    else {
                         completion?(self.snapshot)
                         return
                     }
                     if let response, let decoded = TunnelStats.decodeAppResponse(response) {
                         var snap = self.snapshot
-                        snap["state"] = (decoded.forceRelay && !decoded.relayConnected) ? "connecting" : "connected"
+                        if st == .connected {
+                            snap["state"] = (decoded.forceRelay && !decoded.relayConnected) ? "connecting" : "connected"
+                        } else {
+                            snap["state"] = "connecting"
+                        }
                         snap["peers"] = decoded.peers
                         if let overlayV4 = decoded.overlayV4 { snap["overlayV4"] = overlayV4 }
-                        if let startedAt = self.connectedAtMs { snap["connectedAtMs"] = startedAt }
+                        if let startedAt = self.connectedAtMs, st == .connected { snap["connectedAtMs"] = startedAt }
+                        if decoded.retryAttempt > 0 {
+                            snap["retryAttempt"] = decoded.retryAttempt
+                        } else {
+                            snap.removeValue(forKey: "retryAttempt")
+                        }
+                        if let err = decoded.lastControlError {
+                            snap["lastControlError"] = err
+                        } else {
+                            snap.removeValue(forKey: "lastControlError")
+                        }
                         self.snapshot = snap
                         self.sink?(snap)
                         completion?(snap)
@@ -379,7 +398,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         sink = events
         events(snapshot)
         updateStatsPolling()
-        if manager?.connection.status == .connected {
+        if let st = manager?.connection.status, [.connected, .connecting, .reasserting].contains(st) {
             requestLiveStats(completion: nil)
         }
         return nil
