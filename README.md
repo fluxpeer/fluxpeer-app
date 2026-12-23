@@ -51,6 +51,11 @@ For CI or environment-based builds, set `FLUXPEER_ANDROID_KEYSTORE_PATH`,
 `FLUXPEER_ANDROID_STORE_PASSWORD`, `FLUXPEER_ANDROID_KEY_ALIAS`, and
 `FLUXPEER_ANDROID_KEY_PASSWORD`.
 
+GitHub Actions release builds (`.github/workflows/release.yml`) require four
+repository secrets: `FLUXPEER_ANDROID_KEYSTORE_BASE64`,
+`FLUXPEER_ANDROID_STORE_PASSWORD`, `FLUXPEER_ANDROID_KEY_ALIAS`, and
+`FLUXPEER_ANDROID_KEY_PASSWORD`.
+
 ### iOS signing
 
 `DEVELOPMENT_TEAM` is intentionally empty in `ios/Runner.xcodeproj/project.pbxproj`.
