@@ -5,10 +5,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Keepalive: hold a partial wake lock so the heartbeat ticks under Doze;
-         request battery-optimization exemption (critical on Chinese OEM ROMs);
-         observe connectivity; reconnect after reboot. -->
+         observe connectivity; reconnect after reboot.
+         Direct battery-exemption permission is declared only in the `direct`
+         flavor manifest and omitted from Google Play builds. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 

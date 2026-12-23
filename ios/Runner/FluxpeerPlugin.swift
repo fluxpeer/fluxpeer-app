@@ -83,6 +83,7 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
         case "requestNotifications": requestNotifications(result)
         case "openAutoStart": openAppSettings(); result(nil)
         case "requestBatteryExemption": openAppSettings(); result(nil)
+        case "openUrl": openExternalUrl(call.arguments as? [String: Any] ?? [:], result)
         default: result(FlutterMethodNotImplemented)
         }
     }
@@ -293,6 +294,21 @@ final class FluxpeerPlugin: NSObject, FlutterStreamHandler {
     private func openAppSettings() {
         if let url = URL(string: UIApplication.openSettingsURLString) {
             DispatchQueue.main.async { UIApplication.shared.open(url) }
+        }
+    }
+
+    private func openExternalUrl(_ args: [String: Any], _ result: @escaping FlutterResult) {
+        guard let raw = args["url"] as? String,
+              let url = URL(string: raw),
+              url.scheme?.lowercased() == "https"
+        else {
+            result(false)
+            return
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url, options: [:]) { opened in
+                result(opened)
+            }
         }
     }
 

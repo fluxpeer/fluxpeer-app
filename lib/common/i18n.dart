@@ -171,6 +171,33 @@ const _en = {
   'import.hint': 'Paste backup JSON',
   'import.success': 'Imported %s network(s). Rejoin before connecting.',
   'import.failed': "That backup couldn't be read",
+  'me.privacyLegal': 'Privacy & Legal',
+  'me.privacyLegalDesc': 'Privacy Policy, Terms, Support & local data deletion',
+  'privacy.vpnDialogTitle': 'VPN Service Disclosure',
+  'privacy.vpnDialogBody':
+      'Fluxpeer uses the system VPN service (Android VpnService / iOS NetworkExtension) solely to create an encrypted local WireGuard/Noise mesh tunnel to networks you explicitly join.',
+  'privacy.vpnDialogPoints':
+      '• Default routing is split-tunnel for joined mesh subnets unless you enable Exit Node.\n'
+      '• Traffic is encrypted end-to-end between your peers and your chosen relays.\n'
+      '• Zero browsing logs, zero advertising or telemetry SDKs, and no selling or sharing of user data.',
+  'privacy.viewPolicy': 'Read Privacy Policy',
+  'privacy.decline': 'Decline',
+  'privacy.agreeContinue': 'I Agree & Continue',
+  'privacy.summaryTitle': 'Zero-Telemetry Encrypted Mesh VPN',
+  'privacy.summaryBody':
+      'Published by Sylvode LLC. Private keys never leave your device, UI fonts are bundled offline, and no traffic logs, analytics, or advertising SDKs are included. Control servers are operated by you or your network administrator.',
+  'privacy.policy': 'Privacy Policy',
+  'privacy.terms': 'Terms of Use',
+  'privacy.deletionGuide': 'Data & Device Deletion Guide',
+  'privacy.support': 'Support',
+  'privacy.linkCopied': 'Copied link: %s',
+  'privacy.clearData': 'Clear all local data',
+  'privacy.clearDataDesc': 'Stop tunnel, remove all joined networks, and wipe local keys',
+  'privacy.clearDataConfirmTitle': 'Clear all local data?',
+  'privacy.clearDataConfirmBody':
+      'This stops any active tunnel, removes all joined networks and OS VPN profiles, and erases local keys and tokens on this device. You will need new invites to rejoin.',
+  'privacy.clearDataDone': 'All local data cleared',
+  'privacy.clearDataFailed': 'Failed to clear data: %s',
 };
 
 const _zh = {
@@ -283,6 +310,33 @@ const _zh = {
   'import.hint': '粘贴备份 JSON',
   'import.success': '已导入 %s 个网络，连接前请重新加入。',
   'import.failed': '无法读取该备份文件',
+  'me.privacyLegal': '隐私与法律条款',
+  'me.privacyLegalDesc': '隐私政策、服务条款、支持与清除本地数据',
+  'privacy.vpnDialogTitle': 'VPN 服务使用说明',
+  'privacy.vpnDialogBody':
+      'Fluxpeer 仅使用系统 VPN 服务（Android VpnService / iOS NetworkExtension）在本机建立加密 WireGuard/Noise 网格隧道，连接你主动加入的网络节点。',
+  'privacy.vpnDialogPoints':
+      '• 默认仅对已加入网络网段分流（Split-Tunnel），除非你主动开启出口节点。\n'
+      '• 隧道流量在你选择的节点与中继之间端到端加密传输。\n'
+      '• 无浏览与流量日志、无广告/分析 SDK，不出售或共享用户数据。',
+  'privacy.viewPolicy': '查看完整隐私政策',
+  'privacy.decline': '不同意',
+  'privacy.agreeContinue': '同意并继续',
+  'privacy.summaryTitle': '零遥测加密 Mesh VPN',
+  'privacy.summaryBody':
+      '由 Sylvode LLC 发布。设备私钥始终保存在本地安全存储，界面字体离线内置，不包含流量日志、统计分析或广告 SDK。控制面由你本人或你的网络管理员托管。',
+  'privacy.policy': '隐私政策',
+  'privacy.terms': '服务条款',
+  'privacy.deletionGuide': '数据与设备删除说明',
+  'privacy.support': '支持与帮助',
+  'privacy.linkCopied': '已复制链接：%s',
+  'privacy.clearData': '清除全部本地数据',
+  'privacy.clearDataDesc': '停止隧道、退出所有已加入网络并擦除本地密钥',
+  'privacy.clearDataConfirmTitle': '确认清除全部本地数据？',
+  'privacy.clearDataConfirmBody':
+      '此操作将停止当前隧道、移除所有已加入网络及系统 VPN 配置，并擦除本机私钥与令牌。重新加入需要新的邀请码。',
+  'privacy.clearDataDone': '已清除全部本地数据',
+  'privacy.clearDataFailed': '清除数据失败：%s',
 };
 
 const _ka = {

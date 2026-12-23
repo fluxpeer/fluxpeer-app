@@ -93,7 +93,7 @@ jobs:
           FLUXPEER_ANDROID_KEY_PASSWORD: ${{ secrets.FLUXPEER_ANDROID_KEY_PASSWORD }}
         run: |
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --flavor direct
 
       - name: Package APK and checksum
         run: |
@@ -102,7 +102,7 @@ jobs:
             TAG="${{ inputs.tag }}"
           fi
           mkdir -p artifacts
-          cp fluxpeer-app/build/app/outputs/flutter-apk/app-release.apk "artifacts/fluxpeer-android-${TAG}.apk"
+          cp fluxpeer-app/build/app/outputs/flutter-apk/app-direct-release.apk "artifacts/fluxpeer-android-${TAG}.apk"
           (cd artifacts && sha256sum fluxpeer-android-*.apk > SHA256SUMS.txt)
 
       - name: Publish GitHub Release

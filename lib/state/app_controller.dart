@@ -38,6 +38,9 @@ class AppController extends GetxController with WidgetsBindingObserver {
   static const _kActive = 'activeId';
   static const _kTab = 'tab';
   static const _kTheme = 'themeMode';
+  static const _kVpnDisclosureAccepted = 'vpnDisclosureAcceptedV1';
+
+  final RxBool isStoreBuild = UpdateService.effectiveStoreBuild.obs;
 
   FxNetwork? get active {
     for (final n in networks) {
@@ -58,10 +61,10 @@ class AppController extends GetxController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this); // resume → re-sync from the tunnel host
     _load();
     _init();
-    unawaited(checkForUpdate(silent: true));
   }
 
   Future<AppUpdateInfo?> checkForUpdate({bool silent = false}) async {
+    if (isStoreBuild.value || UpdateService.effectiveStoreBuild) return null;
     final info = await UpdateService.check();
     availableUpdate.value = info;
     if (!silent && info == null && Get.overlayContext != null) {
@@ -69,6 +72,34 @@ class AppController extends GetxController with WidgetsBindingObserver {
           colorText: Fx.fgPrimary, backgroundColor: Fx.bgElevated);
     }
     return info;
+  }
+
+  bool get hasAcceptedVpnDisclosure =>
+      _box.read<bool>(_kVpnDisclosureAccepted) ?? false;
+
+  void acceptVpnDisclosure() => _box.write(_kVpnDisclosureAccepted, true);
+
+  /// Stop any active tunnel, wipe native credentials/VPN profiles for all
+  /// joined networks, and erase local app state.
+  Future<void> clearAllLocalData() async {
+    if (isOn) {
+      await FluxpeerChannel.stopTunnel();
+    }
+    final snapshot = List<FxNetwork>.from(networks);
+    for (final net in snapshot) {
+      await FluxpeerChannel.leave(net);
+    }
+    networks.clear();
+    activeId.value = null;
+    peers.clear();
+    overlay.value = null;
+    connectedAtMs.value = null;
+    lastControlError.value = null;
+    retryAttempt.value = null;
+    conn.value = FxConnState.disconnected;
+    _box.remove(_kNetworks);
+    _box.remove(_kActive);
+    _box.remove(_kVpnDisclosureAccepted);
   }
 
   @override
@@ -94,6 +125,19 @@ class AppController extends GetxController with WidgetsBindingObserver {
     try { await _coldSync(); } catch (error) { _nativeError(error); return; }
     isMock.value = FluxpeerChannel.usingMock;
     _sub = FluxpeerChannel.statusStream().listen(_apply, onError: _nativeError);
+    unawaited(_syncDistributionMode());
+  }
+
+  Future<void> _syncDistributionMode() async {
+    try {
+      final s = await FluxpeerChannel.permissionStatus();
+      if (s['isStoreBuild'] == true) {
+        UpdateService.setNativeStoreBuild(true);
+        isStoreBuild.value = true;
+      }
+    } catch (_) {
+      // Non-fatal: compile-time FLUXPEER_STORE_BUILD remains authoritative.
+    }
   }
 
   void _load() {

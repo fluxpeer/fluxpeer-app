@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Raw color tokens aligned with the Sylvode / Ramflux "Grok Titanium"
 /// (Palette F) design system.
@@ -276,26 +275,63 @@ class FxMotion {
   static const slow = Duration(milliseconds: 320);
 }
 
-/// RF Mobile type scale — Hanken Grotesk (UI/display) + JetBrains Mono
-/// (addresses/keys). Colors resolve against the active scheme at call time.
+/// RF Mobile type scale — bundled Hanken Grotesk (UI/display) + JetBrains Mono
+/// (addresses/keys). Loaded offline from app assets with zero network fetches.
 class FxText {
   FxText._();
-  static TextStyle get display => GoogleFonts.hankenGrotesk(
-      fontSize: 32, fontWeight: FontWeight.w700, height: 1.25, color: Fx.fgPrimary);
-  static TextStyle get title => GoogleFonts.hankenGrotesk(
-      fontSize: 20, fontWeight: FontWeight.w600, height: 1.3, color: Fx.fgPrimary);
-  static TextStyle get heading => GoogleFonts.hankenGrotesk(
-      fontSize: 17, fontWeight: FontWeight.w600, height: 1.3, color: Fx.fgPrimary);
-  static TextStyle get body => GoogleFonts.hankenGrotesk(
-      fontSize: 16, fontWeight: FontWeight.w400, height: 1.45, color: Fx.fgPrimary);
-  static TextStyle get label => GoogleFonts.hankenGrotesk(
-      fontSize: 13, fontWeight: FontWeight.w600, height: 1.4, color: Fx.fgSecondary);
-  static TextStyle get caption => GoogleFonts.hankenGrotesk(
-      fontSize: 12, fontWeight: FontWeight.w400, height: 1.35, color: Fx.fgSecondary);
-  static TextStyle get micro => GoogleFonts.hankenGrotesk(
-      fontSize: 11, fontWeight: FontWeight.w500, height: 1.3, color: Fx.fgMuted);
-  static TextStyle get mono => GoogleFonts.jetBrainsMono(
-      fontSize: 13, height: 1.4, color: Fx.fgPrimary);
-  static TextStyle get monoMuted => GoogleFonts.jetBrainsMono(
-      fontSize: 12, height: 1.35, color: Fx.fgSecondary);
+  static const String sansFamily = 'HankenGrotesk';
+  static const String monoFamily = 'JetBrainsMono';
+
+  static TextStyle get display => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 32,
+      fontWeight: FontWeight.w700,
+      height: 1.25,
+      color: Fx.fgPrimary);
+  static TextStyle get title => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 20,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: Fx.fgPrimary);
+  static TextStyle get heading => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 17,
+      fontWeight: FontWeight.w600,
+      height: 1.3,
+      color: Fx.fgPrimary);
+  static TextStyle get body => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 16,
+      fontWeight: FontWeight.w400,
+      height: 1.45,
+      color: Fx.fgPrimary);
+  static TextStyle get label => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 13,
+      fontWeight: FontWeight.w600,
+      height: 1.4,
+      color: Fx.fgSecondary);
+  static TextStyle get caption => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 12,
+      fontWeight: FontWeight.w400,
+      height: 1.35,
+      color: Fx.fgSecondary);
+  static TextStyle get micro => TextStyle(
+      fontFamily: sansFamily,
+      fontSize: 11,
+      fontWeight: FontWeight.w500,
+      height: 1.3,
+      color: Fx.fgMuted);
+  static TextStyle get mono => TextStyle(
+      fontFamily: monoFamily,
+      fontSize: 13,
+      height: 1.4,
+      color: Fx.fgPrimary);
+  static TextStyle get monoMuted => TextStyle(
+      fontFamily: monoFamily,
+      fontSize: 12,
+      height: 1.35,
+      color: Fx.fgSecondary);
 }

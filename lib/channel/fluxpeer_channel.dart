@@ -113,6 +113,19 @@ class FluxpeerChannel {
   static Future<void> requestNotifications() => _grant('requestNotifications');
   static Future<void> openAutoStart() => _grant('openAutoStart');
 
+  /// Open an external HTTPS legal/support URL in the OS browser. Returns
+  /// `false` if the native handler is unavailable or rejected the URL.
+  static Future<bool> openUrl(String url) async {
+    try {
+      final res = await _m.invokeMethod<bool>('openUrl', {'url': url});
+      return res == true;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   static Future<void> _grant(String method) async {
     try {
       await _m.invokeMethod(method);

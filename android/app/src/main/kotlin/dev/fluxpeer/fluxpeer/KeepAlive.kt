@@ -42,6 +42,8 @@ object KeepAlive {
         "battery" to isIgnoringBatteryOptimizations(ctx),
         "notifications" to notificationsEnabled(ctx),
         "autostart" to null,
+        "isStoreBuild" to BatteryExemptionHelper.isPlayStoreBuild,
+        "batteryExemptionSupported" to BatteryExemptionHelper.supportsDirectBatteryExemption,
     )
 
     /** True if the app is exempt from Doze battery optimization. */
@@ -51,24 +53,10 @@ object KeepAlive {
         return pm.isIgnoringBatteryOptimizations(ctx.packageName)
     }
 
-    /** System dialog to add the app to the battery-optimization allowlist. */
-    @Suppress("BatteryLife")
+    /** Open the flavor-appropriate battery optimization flow. */
     fun requestBatteryExemption(ctx: Context) {
         if (isIgnoringBatteryOptimizations(ctx)) return
-        runCatching {
-            ctx.startActivity(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }.onFailure { openBatterySettings(ctx) }
-    }
-
-    private fun openBatterySettings(ctx: Context) {
-        runCatching {
-            ctx.startActivity(
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-        }
+        BatteryExemptionHelper.requestBatteryExemption(ctx)
     }
 
     /**

@@ -6,6 +6,8 @@ import 'package:get/get.dart';
 
 import '../channel/fluxpeer_channel.dart';
 import '../common/design/tokens.dart';
+import '../common/privacy_consent.dart';
+import '../state/app_controller.dart';
 import '../widgets/rf_kit.dart';
 
 /// Second-level page that gathers every system-permission / keep-alive knob
@@ -54,15 +56,25 @@ class _PermissionsPageState extends State<PermissionsPage>
 
   @override
   Widget build(BuildContext context) {
+    final batterySupported = _status['batteryExemptionSupported'] != false;
     final rows = <Widget>[
-      _row(Icons.vpn_key, 'perm.vpn', _status['vpn'],
-          () => _act(FluxpeerChannel.requestVpn)),
+      _row(Icons.vpn_key, 'perm.vpn', _status['vpn'], () async {
+        final ok = await ensureVpnDisclosureAccepted(
+          context,
+          controller: Get.find<AppController>(),
+        );
+        if (!ok) return;
+        await _act(FluxpeerChannel.requestVpn);
+      }),
       _row(Icons.notifications_active_outlined, 'perm.notifications',
           _status['notifications'],
           () => _act(FluxpeerChannel.requestNotifications)),
     ];
     if (Platform.isAndroid) {
-      rows.add(_row(Icons.battery_saver, 'perm.battery', _status['battery'],
+      rows.add(_row(
+          Icons.battery_saver,
+          'perm.battery',
+          batterySupported ? _status['battery'] : null,
           () => _act(FluxpeerChannel.requestBatteryExemption)));
       rows.add(_row(Icons.restart_alt, 'perm.autostart', _status['autostart'],
           () => _act(FluxpeerChannel.openAutoStart)));

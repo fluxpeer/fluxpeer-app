@@ -3,6 +3,7 @@ package dev.fluxpeer.fluxpeer
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -49,6 +50,7 @@ class MainActivity : FlutterActivity() {
                 "requestBatteryExemption" -> { KeepAlive.requestBatteryExemption(this); result.success(null) }
                 "requestNotifications" -> { requestNotifications(); result.success(null) }
                 "openAutoStart" -> { KeepAlive.openAutoStartSettings(this); result.success(null) }
+                "openUrl" -> openExternalUrl(call, result)
                 else -> result.notImplemented()
             }
         }
@@ -181,6 +183,20 @@ class MainActivity : FlutterActivity() {
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), reqNotif)
         }
+    }
+
+    private fun openExternalUrl(call: MethodCall, result: MethodChannel.Result) {
+        val raw = call.argument<String>("url").orEmpty()
+        val uri = runCatching { Uri.parse(raw) }.getOrNull()
+        if (uri == null || !uri.scheme.equals("https", ignoreCase = true)) {
+            result.success(false)
+            return
+        }
+        val opened = runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        }.getOrDefault(false)
+        result.success(opened)
     }
 
     private fun onStop(result: MethodChannel.Result) {

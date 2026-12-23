@@ -20,10 +20,23 @@ class AppUpdateInfo {
 }
 
 /// Checks `meta/releases.json` on GitHub raw (no GitHub API rate limit).
+/// Disabled completely on App Store / Google Play builds (`FLUXPEER_STORE_BUILD=true`
+/// or native store flavor).
 class UpdateService {
   static const String currentVersion = '0.9.5-beta.1';
   static const String manifestUrl =
       'https://raw.githubusercontent.com/fluxpeer/fluxpeer/next/releases.json';
+  static const bool isStoreBuild = bool.fromEnvironment(
+    'FLUXPEER_STORE_BUILD',
+    defaultValue: false,
+  );
+  static bool _nativeStoreBuild = false;
+
+  static bool get effectiveStoreBuild => isStoreBuild || _nativeStoreBuild;
+
+  static void setNativeStoreBuild(bool value) {
+    _nativeStoreBuild = value;
+  }
 
   static String get defaultChannel =>
       currentVersion.contains('-') ? 'beta' : 'stable';
@@ -37,6 +50,7 @@ class UpdateService {
   }
 
   static Future<AppUpdateInfo?> check({String? channel}) async {
+    if (effectiveStoreBuild) return null;
     final ch = channel ?? defaultChannel;
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     try {

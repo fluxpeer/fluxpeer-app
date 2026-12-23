@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'common/app_theme.dart';
 import 'common/i18n.dart';
@@ -10,6 +11,7 @@ import 'state/app_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  GoogleFonts.config.allowRuntimeFetching = false;
   await GetStorage.init();
   Get.put(AppController()).applyThemeAtStartup();
   runApp(const FluxpeerApp());

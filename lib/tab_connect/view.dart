@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 
 import '../channel/fluxpeer_channel.dart';
 import '../common/design/tokens.dart';
+import '../common/privacy_consent.dart';
 import '../join/join_page.dart';
 import '../models/models.dart';
 import '../state/app_controller.dart';
@@ -99,7 +100,19 @@ class _ConnectTabState extends State<ConnectTab> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      ConnectRing(state: s, onTap: c.toggle),
+                      ConnectRing(
+                        state: s,
+                        onTap: () async {
+                          if (!c.isOn) {
+                            final ok = await ensureVpnDisclosureAccepted(
+                              context,
+                              controller: c,
+                            );
+                            if (!ok) return;
+                          }
+                          await c.toggle();
+                        },
+                      ),
                       const SizedBox(height: FxSpace.x6),
                       Text(statusLabel(s), style: FxText.heading),
                       if (s != FxConnState.connected &&
@@ -211,6 +224,7 @@ class _KeepAliveHintState extends State<_KeepAliveHint>
     with WidgetsBindingObserver {
   static bool _dismissed = false;
   bool _needed = false;
+  bool _batteryExemptionSupported = true;
 
   @override
   void initState() {
@@ -232,9 +246,15 @@ class _KeepAliveHintState extends State<_KeepAliveHint>
 
   Future<void> _reload() async {
     final s = await FluxpeerChannel.permissionStatus();
-    final missing =
-        s['vpn'] == false || (Platform.isAndroid && s['battery'] == false);
-    if (mounted) setState(() => _needed = missing);
+    final batterySupported = s['batteryExemptionSupported'] != false;
+    final missing = s['vpn'] == false ||
+        (Platform.isAndroid && batterySupported && s['battery'] == false);
+    if (mounted) {
+      setState(() {
+        _batteryExemptionSupported = batterySupported;
+        _needed = missing;
+      });
+    }
   }
 
   @override
@@ -270,7 +290,12 @@ class _KeepAliveHintState extends State<_KeepAliveHint>
             children: [
               TextButton(
                 onPressed: () async {
-                  if (Platform.isAndroid) {
+                  final ok = await ensureVpnDisclosureAccepted(
+                    context,
+                    controller: Get.find<AppController>(),
+                  );
+                  if (!ok) return;
+                  if (Platform.isAndroid && _batteryExemptionSupported) {
                     await FluxpeerChannel.requestBatteryExemption();
                   }
                   await FluxpeerChannel.requestVpn();

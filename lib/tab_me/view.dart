@@ -11,6 +11,7 @@ import '../common/update_service.dart';
 import '../state/app_controller.dart';
 import '../widgets/rf_kit.dart';
 import 'permissions_page.dart';
+import 'privacy_legal_page.dart';
 
 /// Me tab — DEVICE/APP-global scope only. Per-network identity (pubkey / overlay
 /// / device_id) lives in each network's detail page, NOT here, because identity
@@ -57,12 +58,24 @@ class MeTab extends StatelessWidget {
           ),
           const SizedBox(height: FxSpace.x4),
           Card(
-            child: ListTile(
-              leading: const RfIconTile(icon: Icons.shield_outlined),
-              title: Text('me.permissions'.tr, style: FxText.body),
-              subtitle: Text('perm.cardBody'.tr, style: FxText.caption),
-              trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
-              onTap: () => Get.to(() => const PermissionsPage()),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const RfIconTile(icon: Icons.shield_outlined),
+                  title: Text('me.permissions'.tr, style: FxText.body),
+                  subtitle: Text('perm.cardBody'.tr, style: FxText.caption),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
+                  onTap: () => Get.to(() => const PermissionsPage()),
+                ),
+                Divider(height: 1, color: Fx.border),
+                ListTile(
+                  leading: const RfIconTile(icon: Icons.privacy_tip_outlined),
+                  title: Text('me.privacyLegal'.tr, style: FxText.body),
+                  subtitle: Text('me.privacyLegalDesc'.tr, style: FxText.caption),
+                  trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
+                  onTap: () => Get.to(() => const PrivacyLegalPage()),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: FxSpace.x4),
@@ -99,25 +112,32 @@ class MeTab extends StatelessWidget {
                   trailing: Icon(Icons.chevron_right, color: Fx.fgMuted),
                   onTap: () => _pickLanguage(context),
                 ),
-                Divider(height: 1, color: Fx.border),
                 Obx(() {
+                  if (c.isStoreBuild.value || UpdateService.effectiveStoreBuild) {
+                    return const SizedBox.shrink();
+                  }
                   final upd = c.availableUpdate.value;
-                  return ListTile(
-                    leading: RfIconTile(
-                      icon: Icons.system_update_outlined,
-                      active: upd != null,
-                    ),
-                    title: Text('me.checkUpdate'.tr, style: FxText.body),
-                    subtitle: Text(
-                      upd != null
-                          ? 'update.newAvail'.trArgs([upd.tag])
-                          : 'v${UpdateService.currentVersion}',
-                      style: FxText.caption,
-                    ),
-                    trailing: upd != null
-                        ? RfStatusChip(label: upd.tag, tone: RfChipTone.success)
-                        : Icon(Icons.chevron_right, color: Fx.fgMuted),
-                    onTap: () => _checkUpdate(context, c),
+                  return Column(
+                    children: [
+                      Divider(height: 1, color: Fx.border),
+                      ListTile(
+                        leading: RfIconTile(
+                          icon: Icons.system_update_outlined,
+                          active: upd != null,
+                        ),
+                        title: Text('me.checkUpdate'.tr, style: FxText.body),
+                        subtitle: Text(
+                          upd != null
+                              ? 'update.newAvail'.trArgs([upd.tag])
+                              : 'v${UpdateService.currentVersion}',
+                          style: FxText.caption,
+                        ),
+                        trailing: upd != null
+                            ? RfStatusChip(label: upd.tag, tone: RfChipTone.success)
+                            : Icon(Icons.chevron_right, color: Fx.fgMuted),
+                        onTap: () => _checkUpdate(context, c),
+                      ),
+                    ],
                   );
                 }),
                 Divider(height: 1, color: Fx.border),

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'design/tokens.dart';
 
@@ -28,7 +27,8 @@ ThemeData buildFluxpeerTheme({bool? dark}) {
   return base.copyWith(
     scaffoldBackgroundColor: s.bgCanvas,
     colorScheme: scheme,
-    textTheme: GoogleFonts.hankenGroteskTextTheme(base.textTheme).apply(
+    textTheme: base.textTheme.apply(
+      fontFamily: FxText.sansFamily,
       bodyColor: s.fgPrimary,
       displayColor: s.fgPrimary,
     ),
@@ -39,7 +39,8 @@ ThemeData buildFluxpeerTheme({bool? dark}) {
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
-      titleTextStyle: GoogleFonts.hankenGrotesk(
+      titleTextStyle: TextStyle(
+        fontFamily: FxText.sansFamily,
         fontSize: 20,
         fontWeight: FontWeight.w600,
         color: s.fgPrimary,
@@ -76,7 +77,8 @@ ThemeData buildFluxpeerTheme({bool? dark}) {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(FxRadius.xs),
         ),
-        textStyle: GoogleFonts.hankenGrotesk(
+        textStyle: const TextStyle(
+          fontFamily: FxText.sansFamily,
           fontSize: 16,
           fontWeight: FontWeight.w600,
         ),
